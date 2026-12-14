@@ -1,4 +1,4 @@
-// WARDLINE — vertical slice.
+// BURNT OUT IN OLD TOWN — vertical slice.
 // Explore a rain-soaked HD-2D district in a tilted Zelda-style view; step into an
 // ambush and the camera drops behind real cover for an arcade rail-gun fight.
 import * as THREE from '../vendor/three.module.js';
@@ -120,7 +120,7 @@ const knows = (id) => RPG.studied(G, id);
 const maxAmmo = () => 6 + 2 * rk('cylinder');
 const flareCost = () => 30 - 10 * rk('kindling');
 const parryWindow = (lance) => 0.32 * (1 + 0.5 * rk('wideward')) + (lance && knows('parish') ? 0.3 : 0);
-const recallMax = () => (RPG.PAGES.some(p => knows(p.id)) ? 1 : 0) + rk('scholar');
+const recallMax = () => (RPG.PAGES.some(p => knows(p.id)) ? 1 : 0) + rk('scholar') + (knows('foundry') ? 1 : 0);
 function recomputeStats() { G.maxWill = 100 + 25 * rk('ironwill') + (knows('primer') ? 25 : 0); G.will = Math.min(G.will, G.maxWill); }
 function gainXp(n, pos) {
   if (!n) return;
@@ -156,7 +156,7 @@ const npcs = [
 for (const n of npcs) { n.mesh = makeSprite(n.kit); n.mesh.position.copy(n.pos); W.colliders.push({ x0: n.pos.x - 0.35, x1: n.pos.x + 0.35, z0: n.pos.z - 0.3, z1: n.pos.z + 0.3, h: 1.8 }); }
 
 // tonics (explore pickups)
-const tonics = [V3(-7.2, 0, 26), V3(27, 0, 19.6), V3(7.6, 0, -19)].map(p => {
+const tonics = [V3(-7.2, 0, 26), V3(27, 0, 19.6), V3(7.6, 0, -19), V3(-38.5, 0, 31), V3(48.5, 0, -40), V3(-100, 0, 70), V3(94, 0, -70)].map(p => {
   const s = new THREE.Sprite(glowMat(0xff4060, 0.9)); s.scale.set(0.9, 0.9, 1); s.position.copy(p).setY(0.6); scene.add(s);
   const core = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.3, 0.18), new THREE.MeshLambertMaterial({ color: 0x000000, emissive: 0xff5070 }));
   core.position.copy(p).setY(0.6); scene.add(core);
@@ -186,6 +186,14 @@ for (const k in ZONES) {
   if (k === 'C') { m.visible = false; pillar.visible = false; }
 }
 
+// hauntings: optional fights you can walk away from
+const SIG_TEAL = sigilTex('#7fffe0');
+const HAUNTS = [{ key: 'H1', pos: V3(-38.5, 0, 38.6) }, { key: 'H2', pos: V3(48.5, 0, -48.6) }].map(h => {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), new THREE.MeshBasicMaterial({ map: SIG_TEAL, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.copy(h.pos).setY(0.12); scene.add(m);
+  const pillar = new THREE.Sprite(glowMat(0x60ffd0, 0.3)); pillar.scale.set(3, 6, 1); pillar.position.copy(h.pos).setY(2.2); scene.add(pillar);
+  return { ...h, sig: m, pillar, warned: false };
+});
 // anchors (blood obelisks feeding the ward)
 function makeAnchor(x, z) {
   const c = SP.canvas(8, 32), g = c.getContext('2d');
@@ -210,7 +218,7 @@ const ANCHORS = { A: makeAnchor(-50.5, 0), B: makeAnchor(50.5, 0) };
 const ENC = {
   A: { name: 'ROOK STREET', anchor: 'A', stages: [
     { covers: [{ p: [-22.6, -0.8], l: [-50, -1], start: 1 }, { p: [-22.4, 6.9], l: [-50, 2.5] }],
-      perches: [[-40, 8, 9.5], [-36, 4.6, -8.6], [-47, 4.6, -8.6], [-52, 0, -4]],
+      perches: [[-43.5, 8, 9.5], [-36, 4.6, -8.6], [-47, 4.6, -8.6], [-52, 0, -4]],
       waves: [
         [['zombie', -50, -3, 0.6], ['zombie', -51, 1, 1.4], ['zombie', -49, 4, 2.2], ['ghoul', -45, -6, 4]],
         [['vampire', 0, 0, 0], ['zombie', -52, -2, 0.8], ['zombie', -52, 3, 2], ['ghoul', -47, 6, 3], ['vampire', 1, 0, 5]],
@@ -231,11 +239,68 @@ const ENC = {
         [['vampire', 3, 0, 0], ['wraith', 50, 2, 1], ['ghoul', 47, -6, 2], ['vampire', 0, 0, 3.5]],
       ] },
     { covers: [{ p: [35.4, 4.2], l: [56, 2] }, { p: [35.6, -7.4], l: [56, -2] }],
-      perches: [[54.4, 1.4, 3], [60.4, 10, -2], [50, 4.6, -8.6], [48, 0, 5.5]],
+      perches: [[54.4, 1.4, 3], [60.4, 10, -2], [57, 4.6, -8.6], [48, 0, 5.5]],
       waves: [
         [['ghoul', 50, -4, 0.3], ['ghoul', 50, 4, 0.8], ['wraith', 51, 0, 1.8], ['zombie', 52, -2, 2.4]],
         [['vampire', 0, 0, 0], ['vampire', 1, 0, 1.5], ['zombie', 50, 3, 1], ['ghoul', 48, -5, 2.5]],
         'anchor',
+      ] },
+  ] },
+  // Tanner's Yard: a trap. Thorns seal you in until it's done.
+  Y: { name: "TANNER'S YARD", boon: true, stages: [
+    { covers: [{ p: [-92, 55.4], l: [-92, 30], start: 1 }, { p: [-86, 55.5], l: [-88, 30] }],
+      perches: [[-96, 7, 28.4], [-87, 7, 28.4], [-103.6, 4.6, 40], [-93, 0, 32]],
+      waves: [
+        [['zombie', -95, 31, 0.5], ['zombie', -89, 30, 1.2], ['ghoul', -100, 34, 2], ['zombie', -85, 32, 2.8]],
+        [['vampire', 0, 0, 0], ['ghoul', -96, 31, 1], ['ghoul', -86, 31, 1.6], ['zombie', -92, 30, 2.4], ['vampire', 2, 0, 4]],
+      ] },
+    { covers: [{ p: [-87, 44.1], l: [-89, 22] }, { p: [-93, 38.8], l: [-94, 22] }],
+      perches: [[-96, 4.6, 28.4], [-87, 4.6, 28.4], [-103.6, 4.6, 34], [-84, 0, 30]],
+      waves: [
+        [['wraith', -93, 30, 0.3], ['ghoul', -99, 31, 1], ['ghoul', -85, 31, 1.5], ['zombie', -90, 29.5, 2.2]],
+        [['vampire', 0, 0, 0], ['vampire', 1, 0, 1.5], ['zombie', -96, 30, 1], ['zombie', -88, 30, 2], ['ghoul', -92, 29.5, 3]],
+      ] },
+  ] },
+  // Hauntings: optional. Fight them or walk on by.
+  H1: { name: 'A HAUNTING', small: true, stages: [
+    { covers: [{ p: [-38.5, 40.2], l: [-38.5, 64], start: 1 }],
+      perches: [[-39.6, 4.6, 52], [-37.4, 4.6, 56], [-38.5, 0, 60]],
+      waves: [
+        [['zombie', -38.5, 60, 0.3], ['zombie', -38, 61.5, 1.4], ['zombie', -39, 59, 2.5], ['ghoul', -50, 60, 3]],
+        [['wraith', -38.5, 58, 0], ['vampire', 0, 0, 1], ['zombie', -60, 60, 2], ['ghoul', -70, 60, 3]],
+      ] },
+  ] },
+  H2: { name: 'A HAUNTING', small: true, stages: [
+    { covers: [{ p: [48.5, -50.4], l: [48.5, -76], start: 1 }],
+      perches: [[47.4, 4.6, -62], [53.6, 4.6, -64], [48.5, 0, -70]],
+      waves: [
+        [['ghoul', 48.5, -70, 0.3], ['ghoul', 48, -72, 1], ['zombie', 49, -68, 1.6], ['zombie', 56, -72, 2.6]],
+        [['vampire', 0, 0, 0], ['vampire', 1, 0, 2], ['wraith', 48.5, -70, 1], ['ghoul', 60, -72, 2.5]],
+      ] },
+  ] },
+  // Old Ironworks: snuff three blood candles (each one is a fight) to open the foundry vault.
+  I1: { name: 'BLOOD CANDLE', small: true, candle: 0, stages: [
+    { covers: [{ p: [71.3, -58.3], l: [88, -80], start: 1 }],
+      perches: [[76, 4.6, -91.6], [88, 4.6, -91.6], [95.6, 4.6, -80], [84, 0, -86]],
+      waves: [
+        [['zombie', 86, -84, 0.3], ['zombie', 90, -80, 1], ['ghoul', 80, -86, 1.8], ['zombie', 78, -88, 2.5]],
+        [['vampire', 0, 0, 0], ['ghoul', 92, -86, 1], ['zombie', 84, -88, 2]],
+      ] },
+  ] },
+  I2: { name: 'BLOOD CANDLE', small: true, candle: 1, stages: [
+    { covers: [{ p: [90.7, -58.3], l: [74, -82], start: 1 }],
+      perches: [[76, 4.6, -91.6], [64.4, 4.6, -80], [70, 0, -86]],
+      waves: [
+        [['ghoul', 70, -84, 0.3], ['ghoul', 74, -88, 0.9], ['zombie', 68, -80, 1.6], ['wraith', 78, -84, 2.4]],
+        [['vampire', 0, 0, 0], ['vampire', 1, 0, 1.5], ['zombie', 70, -88, 1]],
+      ] },
+  ] },
+  I3: { name: 'BLOOD CANDLE', small: true, candle: 2, stages: [
+    { covers: [{ p: [80, -87.3], l: [80, -58], start: 1 }],
+      perches: [[72, 4.6, -52.4], [88, 4.6, -52.4], [64.4, 4.6, -64]],
+      waves: [
+        [['zombie', 70, -60, 0.3], ['ghoul', 88, -60, 0.8], ['zombie', 80, -56, 1.4], ['ghoul', 66, -72, 2], ['zombie', 92, -62, 2.6]],
+        [['vampire', 0, 0, 0], ['vampire', 1, 0, 1.2], ['wraith', 80, -58, 1.5], ['ghoul', 75, -60, 2.5]],
       ] },
   ] },
   C: { name: 'ST. VARNA PLAZA', boss: true, stages: [
@@ -309,29 +374,38 @@ function setObjective() {
   const n = (G.cleared.A ? 1 : 0) + (G.cleared.B ? 1 : 0);
   G.objective = n < 2 ? `Break the blood anchors (${n}/2) — Rook St. (west) and the Night Market (east)`
     : !G.cleared.C ? 'The ward is down. Enter St. Varna Plaza (north).' : 'District saved.';
+  if (n >= 1 && !G.cleared.C) G.objective += ' · Side: explore the long alleys off Rook St. and the Night Market';
   hud.obj.textContent = G.objective;
 }
 
 // ---------------------------------------------------------------- minimap
 const mm = $('minimap'), mmg = mm.getContext('2d');
-const mmBase = SP.canvas(120, 120);
+const MM = { x0: -118, z0: -108, w: 236, h: 200, s: 1.15 };
+const mmBase = SP.canvas(Math.ceil(MM.w * MM.s), Math.ceil(MM.h * MM.s));
 {
   const g = mmBase.getContext('2d');
-  g.fillStyle = 'rgba(20,16,36,0.85)'; g.fillRect(0, 0, 120, 120);
-  g.fillStyle = '#3a3550';
-  for (const c of W.colliders) if (!c.thin && c.h > 5) g.fillRect(60 + c.x0 * 0.85, 60 + (c.z0 - 2) * 0.85 * 0.85, (c.x1 - c.x0) * 0.85, (c.z1 - c.z0) * 0.85 * 0.85);
+  g.fillStyle = '#100c1e'; g.fillRect(0, 0, mmBase.width, mmBase.height);
+  g.fillStyle = '#2c2840'; g.fillRect((-118 - MM.x0) * MM.s, 0, MM.w * MM.s, MM.h * MM.s);
+  g.fillStyle = '#4a4466';
+  for (const c of W.colliders) if (!c.thin && c.h > 5) g.fillRect((c.x0 - MM.x0) * MM.s, (c.z0 - MM.z0) * MM.s, (c.x1 - c.x0) * MM.s, (c.z1 - c.z0) * MM.s);
+  g.fillStyle = '#1a3050'; g.fillRect((50 - MM.x0) * MM.s, (-70 - MM.z0) * MM.s, 4 * MM.s, 61 * MM.s);
 }
-function mmXY(x, z) { return [60 + x * 0.85, 60 + (z - 2) * 0.72]; }
+function mmXY(x, z) { return [60 + (x - player.pos.x) * MM.s, 60 + (z - player.pos.z) * MM.s]; }
+function mmDot(x, z, col, sz = 5) { const [a, b] = mmXY(x, z); if (a < -4 || b < -4 || a > 124 || b > 124) return; mmg.fillStyle = col; mmg.fillRect(a - sz / 2, b - sz / 2, sz, sz); }
 function drawMinimap() {
-  mmg.clearRect(0, 0, 120, 120); mmg.drawImage(mmBase, 0, 0);
+  mmg.fillStyle = '#100c1e'; mmg.fillRect(0, 0, 120, 120);
+  mmg.drawImage(mmBase, -(player.pos.x - MM.x0) * MM.s + 60, -(player.pos.z - MM.z0) * MM.s + 60);
+  const blink = Math.floor(G.t * 3) % 2;
   for (const k in ZONES) {
     if (k === 'C' && W.props.gate.active) continue;
-    const [x, y] = mmXY(ZONES[k].c[0], ZONES[k].c[1]);
-    mmg.fillStyle = G.cleared[k] ? '#50d8ff' : (Math.floor(G.t * 3) % 2 ? '#ff3050' : '#a01830'); mmg.fillRect(x - 3, y - 3, 6, 6);
+    mmDot(ZONES[k].c[0], ZONES[k].c[1], G.cleared[k] ? '#50d8ff' : (blink ? '#ff3050' : '#a01830'), 6);
   }
-  if (W.props.gate.active) { const [x, y] = mmXY(-9, -33); mmg.fillStyle = '#ff2040'; mmg.fillRect(x, y, 18 * 0.85, 2); }
-  const [px, py] = mmXY(player.pos.x, player.pos.z);
-  mmg.fillStyle = '#fff'; mmg.fillRect(px - 2, py - 2, 4, 4);
+  for (const h of HAUNTS) if (!G.cleared[h.key]) mmDot(h.pos.x, h.pos.z, blink ? '#7fffe0' : '#2a8a78', 5);
+  for (const c of W.props.candles) if (!c.snuffed) mmDot(c.pos.x, c.pos.z, blink ? '#ff2040' : '#801020', 4);
+  for (const p of pageProps) if (!p.taken) mmDot(p.pos.x, p.pos.z, '#ffe8a0', 3);
+  if (W.props.gate.active) { const [x, y] = mmXY(-9, -33); mmg.fillStyle = '#ff2040'; mmg.fillRect(x, y - 1, 18 * MM.s, 2); }
+  if (W.props.vaultGate.active) { const [x, y] = mmXY(96, -76); mmg.fillStyle = '#ff2040'; mmg.fillRect(x - 1, y, 2, 8 * MM.s); }
+  mmg.fillStyle = '#fff'; mmg.fillRect(58, 58, 4, 4);
 }
 
 // ---------------------------------------------------------------- input
@@ -443,11 +517,11 @@ tapBtn($('btnMute'), () => { setMuted(!isMuted()); $('btnMute').textContent = is
 // ---------------------------------------------------------------- collisions
 function blocked(x, z, r, ignoreGate) {
   for (const c of W.colliders) {
-    if (c === W.props.gate.col && (!W.props.gate.active || ignoreGate)) continue;
+    if (c.off || (c.gate && ignoreGate)) continue;
     if (c === W.props.hedge.col && G.hedgeBurned) continue;
     if (x + r > c.x0 && x - r < c.x1 && z + r > c.z0 && z - r < c.z1) return true;
   }
-  return x < -70 || x > 70 || z < -84 || z > 60;
+  return x < -115 || x > 115 || z < -105 || z > 90;
 }
 function moveCircle(pos, dx, dz, r, ignoreGate) {
   if (blocked(pos.x, pos.z, r, ignoreGate)) { pos.x += dx; pos.z += dz; return; } // already overlapping: let it escape
@@ -491,7 +565,10 @@ function nearestInteract() {
   let best = null, bd = 2.3;
   const p = player.pos;
   for (const n of npcs) { const d = n.pos.distanceTo(p); if (d < bd) { bd = d; best = { kind: 'npc', n, label: 'TALK' }; } }
-  const ch = W.props.chest; if (!ch.opened) { const d = ch.pos.distanceTo(p); if (d < bd) { bd = d; best = { kind: 'chest', label: 'OPEN' }; } }
+  for (const ch of [W.props.chest, W.props.vaultChest]) if (!ch.opened) { const d = ch.pos.distanceTo(p); if (d < bd) { bd = d; best = { kind: 'chest', ch, label: 'OPEN' }; } }
+  for (const h of HAUNTS) if (!G.cleared[h.key] && h.pos.distanceTo(p) < 3.2) best = { kind: 'haunt', h, label: 'FIGHT' };
+  W.props.candles.forEach((c, i) => { if (!c.snuffed && c.pos.distanceTo(p) < 2.6) best = { kind: 'candle', i, label: 'SNUFF' }; });
+  if (W.props.vaultGate.active && Math.abs(p.x - 95) < 2.5 && Math.abs(p.z + 72) < 4.5) best = { kind: 'vault', label: 'LOOK' };
   if (W.props.gate.active && Math.abs(p.z + 33) < 2.5 && Math.abs(p.x) < 9) best = { kind: 'gate', label: 'LOOK' };
   if (!G.hedgeBurned && W.props.hedge.pos.distanceTo(p) < 3.2) best = { kind: 'hedge', label: 'LOOK' };
   return best;
@@ -504,11 +581,15 @@ function interact() {
   else if (c.kind === 'gate') startDialog(['A blood ward hums across Main Street, warm as a heartbeat.', 'Two anchors feed it: one west down ROOK STREET, one east in the NIGHT MARKET.']);
   else if (c.kind === 'hedge') startDialog(['Thorns, black and wet, choke the alley. They twitch when you get close.', 'Fire would clear them. Use the BURN button.']);
   else if (c.kind === 'chest') {
-    const ch = W.props.chest; ch.opened = true; ch.lid.rotation.z = -1.1; ch.lid.position.y += 0.25; ch.lid.position.x -= 0.4;
+    const ch = c.ch; ch.opened = true; ch.lid.rotation.z = -1.1; ch.lid.position.y += 0.25; ch.lid.position.x -= 0.4;
     G.maxHearts += 2; G.hearts = G.maxHearts; drawHearts(); sfx.pickup();
-    burst(V3(31.5, 1, 19), 0xffd060, 30, 3, 3);
-    startDialog(['You found a HEART CHARM!', 'Max hearts +1, and you feel fully restored.']);
+    burst(ch.pos.clone().setY(1), 0xffd060, 30, 3, 3);
+    if (ch === W.props.vaultChest) { G.pickQueue.push('FOUNDRY BOON'); startDialog(['You found a HEART CHARM and a forge-blessed charm!', 'Max hearts +1. Choose a boon.']); dlgAfter = () => { G.mode = 'pick'; RPG.runPicks(rpgApi, () => { G.mode = 'explore'; }); }; }
+    else startDialog(['You found a HEART CHARM!', 'Max hearts +1, and you feel fully restored.']);
   }
+  else if (c.kind === 'haunt') startEncounter(c.h.key);
+  else if (c.kind === 'candle') { sfx.mist(); startEncounter('I' + (c.i + 1)); }
+  else if (c.kind === 'vault') startDialog(['A blood seal bars the foundry vault.', `Three blood candles feed it. Snuffed: ${W.props.candles.filter(x => x.snuffed).length}/3.`]);
 }
 function burnHedge() {
   if (G.hedgeBurned || G.will < 30) { if (G.will < 30) hint('Not enough will.', 1.5); return; }
@@ -523,7 +604,7 @@ function burnHedge() {
   }, 40);
 }
 
-let dlg = null;
+let dlg = null, dlgAfter = null;
 function startDialog(lines) { G.mode = 'dialog'; dlg = { lines, i: 0, ch: 0 }; $('dialog').classList.add('show'); showLine(); }
 function showLine() { dlg.ch = 0; $('dlgText').textContent = ''; }
 function advanceDialog() {
@@ -531,7 +612,7 @@ function advanceDialog() {
   const line = dlg.lines[dlg.i];
   if (dlg.ch < line.length) { dlg.ch = line.length; $('dlgText').textContent = line; return; }
   dlg.i++;
-  if (dlg.i >= dlg.lines.length) { dlg = null; $('dialog').classList.remove('show'); G.mode = 'explore'; return; }
+  if (dlg.i >= dlg.lines.length) { dlg = null; $('dialog').classList.remove('show'); G.mode = 'explore'; if (dlgAfter) { const f = dlgAfter; dlgAfter = null; f(); } return; }
   showLine();
 }
 function updateDialog(dt) {
@@ -561,9 +642,14 @@ function updateExplore(dt) {
   } else player.walk = 0;
   // pickups
   for (const t of tonics) if (!t.taken && t.pos.distanceTo(player.pos) < 1.0) {
-    t.taken = true; t.s.visible = t.core.visible = false; G.hearts = Math.min(G.maxHearts, G.hearts + 4); drawHearts(); sfx.pickup();
+    t.taken = true; t.s.visible = t.core.visible = false; G.hearts = Math.min(G.maxHearts, G.hearts + (knows('ledger') ? 8 : 4)); drawHearts(); sfx.pickup();
     burst(V3(t.pos.x, 0.8, t.pos.z), 0xff5070, 24, 2.5, 3); floatText(V3(t.pos.x, 1.6, t.pos.z), 'TONIC +2♥', 'heal');
   }
+  // hauntings: a nudge that this one is optional
+  for (const h of HAUNTS) if (!h.warned && !G.cleared[h.key] && h.pos.distanceTo(player.pos) < 6) { h.warned = true; hint('A haunting lingers here. Tap FIGHT to face it, or just walk on.', 4); }
+  // sealed trap: Tanner's Yard
+  if (!G.cleared.Y && player.pos.x < -82.6 && player.pos.z > 57 && player.pos.z < 63) { sealTrap(); return; }
+  updateRegion();
   // zones
   for (const k in ZONES) {
     if (G.cleared[k]) continue;
@@ -576,6 +662,35 @@ function updateExplore(dt) {
   if ($('btnAct').dataset.l !== lab) { $('btnAct').dataset.l = lab; $('btnAct').style.display = lab ? 'flex' : 'none'; $('btnAct').textContent = lab; }
   $('btnBurn').style.display = (!G.hedgeBurned && W.props.hedge.pos.distanceTo(player.pos) < 3.2) ? 'flex' : 'none';
   G.will = Math.min(G.maxWill, G.will + dt * 10);
+}
+function sealTrap() {
+  G.mode = 'sealing';
+  const s = W.props.seals.tanner; s.col.off = false; s.group.visible = true;
+  sfx.ambush(); banner('SEALED IN!', "TANNER'S YARD", 1.6, 'red');
+  $('stick').style.display = 'none'; stick.id = null; stick.x = stick.y = 0;
+  let k = 0; const iv = setInterval(() => { k++; s.group.scale.y = Math.min(1, k / 10); burst(V3(-82, rand(0.2, 2.5), rand(58, 62)), 0x8a1020, 4, 2, 2, 4, 0.6); if (k >= 12) clearInterval(iv); }, 40);
+  setTimeout(() => startEncounter('Y'), 1300);
+}
+function unseal(s) {
+  let k = 10; sfx.burn();
+  const iv = setInterval(() => { k--; s.group.scale.y = Math.max(0.01, k / 10); burst(V3((s.col.x0 + s.col.x1) / 2, rand(0.2, 2.5), rand(s.col.z0, s.col.z1)), 0xff8a30, 5, 2, 3, -1, 0.7); if (k <= 0) { clearInterval(iv); s.group.visible = false; s.col.off = true; } }, 60);
+}
+const REGIONS = [
+  { name: 'THE NARROWS', sub: 'A long way round', r: [-41, -36, 9, 58] }, { name: 'THE NARROWS', sub: 'A long way round', r: [-83, -36, 57, 63] },
+  { name: "TANNER'S YARD", sub: 'Something stinks of old blood', r: [-105, -83, 27, 75] },
+  { name: 'CANAL WALK', sub: 'Black water, no reflections', r: [46, 51, -75, -9] }, { name: 'CANAL WALK', sub: 'Black water, no reflections', r: [46, 64, -75, -69] },
+  { name: 'OLD IRONWORKS', sub: 'The furnace never went out', r: [64, 105, -93, -51] },
+  { name: 'BRIAR ALLEY', sub: '', r: [9, 34, 16, 22] },
+  { name: 'ROOK STREET', sub: 'West of Main', r: [-60, -9, -9, 9] }, { name: 'NIGHT MARKET', sub: 'East of Main', r: [9, 60, -9, 9] },
+  { name: 'ST. VARNA PLAZA', sub: '', r: [-20, 20, -75, -34] },
+  { name: 'MAIN STREET', sub: 'Old Town', r: [-9, 9, -34, 52] },
+];
+let curRegion = null;
+function updateRegion() {
+  const p = player.pos;
+  const r = REGIONS.find(q => p.x > q.r[0] && p.x < q.r[1] && p.z > q.r[2] && p.z < q.r[3]);
+  const name = r ? r.name : null;
+  if (name && name !== curRegion) { curRegion = name; if (G.t > 5) { $('area').innerHTML = `${name}<small>${r.sub}</small>`; $('area').classList.remove('show'); void $('area').offsetWidth; $('area').classList.add('show'); } }
 }
 function updatePlayerSprite() {
   const m = player.mesh; m.position.set(player.pos.x, 0.06, player.pos.z);
@@ -633,9 +748,9 @@ function startEncounter(key) {
     key, def, stageI: 0, waveI: -1, coverI: 0, ammo: maxAmmo(), recall: recallMax(), slow: 0, recallT: 0, combo: 0, popY: 1.86, duckY: 0.84, eye: 1.86,
     ducked: false, duckT: 0, shieldOn: false, shieldT: 0, shieldBroken: 0, flareArmed: false, pending: [], waveT: 0,
     shift: null, rail: null, startT: G.t, shots: 0, hits: 0, heads: 0, parries: 0, taken: 0, kills: 0,
-    shake: 0, yaw: 0, pitch: 0, ended: false, anchorPhase: false, boss: null, firstFight: !G.cleared.A && !G.cleared.B, tutStep: 0, tutT: 0,
+    shake: 0, yaw: 0, pitch: 0, ended: false, anchorPhase: false, boss: null, firstFight: !Object.values(G.cleared).some(Boolean), tutStep: 0, tutT: 0,
   };
-  player.mesh.visible = false;
+  player.mesh.visible = false; $('area').classList.remove('show');
   sfx.ambush(); music(true);
   banner('AMBUSH!', def.name, 2.0, 'red');
   document.body.classList.add('enc'); document.body.classList.remove('exp');
@@ -1099,8 +1214,8 @@ function spawnDrop(p) {
   floatText(p.clone().setY(p.y + 0.6), 'SHOOT THE HEART', 'heal');
 }
 function collectDrop(d) {
-  G.hearts = Math.min(G.maxHearts, G.hearts + 2); drawHearts(); sfx.pickup();
-  burst(d.pos, 0xff5070, 20, 3, 2); floatText(d.pos, '+1♥', 'heal'); removeDrop(d);
+  G.hearts = Math.min(G.maxHearts, G.hearts + (knows('ledger') ? 4 : 2)); drawHearts(); sfx.pickup();
+  burst(d.pos, 0xff5070, 20, 3, 2); floatText(d.pos, knows('ledger') ? '+2♥' : '+1♥', 'heal'); removeDrop(d);
 }
 function removeDrop(d) { scene.remove(d.s); scene.remove(d.hit); drops.splice(drops.indexOf(d), 1); }
 function updateDrops(dt) {
@@ -1289,6 +1404,7 @@ function updateEncounter(dt) {
         const st = stage();
         if (E.waveI + 1 < st.waves.length) startWave(E.waveI + 1);
         else if (E.stageI + 1 < E.def.stages.length) advanceStage();
+        else if (!E.def.anchor && !E.def.boss) endEncounter(true);
       }
     }
   }
@@ -1338,18 +1454,42 @@ function endEncounter(won) {
   $('resExtra').innerHTML = extra;
   $('resBtn').textContent = key === 'C' ? 'FINISH' : 'CONTINUE';
   setTimeout(() => { G.mode = 'results'; hideThreats(); $('results').classList.add('show'); }, 600);
-  ZONES[key].sig.material.map = SIG_BLUE; ZONES[key].pillar.material.color.setHex(0x40c0ff); ZONES[key].pillar.material.opacity = 0.15;
+  if (ZONES[key]) { ZONES[key].sig.material.map = SIG_BLUE; ZONES[key].pillar.material.color.setHex(0x40c0ff); ZONES[key].pillar.material.opacity = 0.15; }
+  if (E.def.small) { G.hearts = G.maxHearts; drawHearts(); gainXp(40); }
+}
+// what changes in the world once you're back on your feet after an event
+function afterEvent(key) {
+  const def = ENC[key];
+  if (key === 'Y') { unseal(W.props.seals.tanner); hint("The thorns wither. Tanner's Yard is yours.", 3); }
+  if (key === 'H1' || key === 'H2') { const h = HAUNTS.find(x => x.key === key); h.sig.material.map = SIG_BLUE; h.pillar.visible = false; hint('The haunting is laid to rest. Hearts restored.', 3); }
+  if (def.candle !== undefined) {
+    const c = W.props.candles[def.candle]; c.snuffed = true; c.flame.visible = false;
+    const li = W.lamps.indexOf(c.light); if (li >= 0) W.lamps.splice(li, 1);
+    burst(c.pos.clone().setY(1.4), 0x50505a, 25, 1.5, 3, -1, 1.5);
+    const n = W.props.candles.filter(x => x.snuffed).length;
+    if (n < 3) hint(`Blood candle snuffed (${n}/3). The foundry seal weakens.`, 3);
+    else openVault();
+  }
+}
+function openVault() {
+  const g = W.props.vaultGate; sfx.ward();
+  banner('THE FOUNDRY OPENS', 'All three candles are out', 2.6, 'gold');
+  let k = 0; const iv = setInterval(() => {
+    k++; g.mesh.material.opacity = 1 - k / 30; g.veil.material.opacity = 0.35 * (1 - k / 30);
+    burst(V3(96, rand(0, 6), rand(-76, -68)), 0xff3050, 4, 2, 1, -1, 1);
+    if (k >= 30) { clearInterval(iv); g.active = false; g.col.off = true; g.mesh.visible = g.veil.visible = false; }
+  }, 50);
 }
 tapBtn($('resBtn'), () => {
   $('results').classList.remove('show');
   const key = E.key;
   if (key === 'C') { showVictory(); return; }
-  G.pickQueue.unshift('VICTORY BOON');
+  if (E.def.boon || E.def.anchor) G.pickQueue.unshift('VICTORY BOON');
   G.mode = 'pick';
   RPG.runPicks(rpgApi, returnToExplore);
 });
 function returnToExplore() {
-  const c = cover(); clearCombat();
+  const c = cover(), evKey = E.key; clearCombat();
   player.pos.set(c.p[0], 0, c.p[1]); player.facing = c.p[0] < 0 ? 'right' : 'left';
   player.mesh.visible = true;
   document.body.classList.remove('enc'); document.body.classList.add('exp');
@@ -1359,7 +1499,7 @@ function returnToExplore() {
   G.mode = 'transition';
   E = null;
   animateCam(p, q, 1.2, () => {
-    G.mode = 'explore'; setObjective();
+    G.mode = 'explore'; setObjective(); afterEvent(evKey);
     if (G.cleared.A && G.cleared.B && W.props.gate.active) dropWard();
   });
 }
@@ -1413,7 +1553,7 @@ function dropWard() {
   let k = 0; const iv = setInterval(() => {
     k++; g.mesh.material.opacity = 1 - k / 40; g.veil.material.opacity = 0.35 * (1 - k / 40);
     burst(V3(rand(-9, 9), rand(0, 12), -33), 0xff3050, 4, 2, 1, -1, 1);
-    if (k >= 40) { clearInterval(iv); g.active = false; g.mesh.visible = g.veil.visible = false; ZONES.C.sig.visible = ZONES.C.pillar.visible = true; }
+    if (k >= 40) { clearInterval(iv); g.active = false; g.col.off = true; g.mesh.visible = g.veil.visible = false; ZONES.C.sig.visible = ZONES.C.pillar.visible = true; }
   }, 50);
 }
 function showVictory() {
@@ -1448,7 +1588,7 @@ function step(dt) {
   if (G.mode === 'dialog') updateDialog(dt);
   const animating = updateCamAnim(dt);
   updatePages(dt);
-  if (!animating && (G.mode === 'explore' || G.mode === 'dialog' || G.mode === 'title' || G.mode === 'menu')) {
+  if (!animating && (G.mode === 'explore' || G.mode === 'dialog' || G.mode === 'title' || G.mode === 'menu' || G.mode === 'sealing')) {
     const p = V3(), q = new THREE.Quaternion(); exploreCamTarget(p, q);
     if (G.mode === 'title') { p.x += Math.sin(G.t * 0.1) * 6; p.y += 2; const m = new THREE.Matrix4().lookAt(p, V3(0, 3, 20), V3(0, 1, 0)); q.setFromRotationMatrix(m); camera.position.copy(p); camera.quaternion.copy(q); }
     else { camera.position.lerp(p, Math.min(1, dt * 6)); camera.quaternion.slerp(q, Math.min(1, dt * 6)); }
@@ -1465,6 +1605,7 @@ function step(dt) {
   flashLight.intensity = Math.max(0, flashLight.intensity - dt * 250);
   fxLight.intensity = Math.max(0, fxLight.intensity - dt * 200);
   for (const k in ZONES) { ZONES[k].sig.rotation.z += dt * 0.4; ZONES[k].pillar.material.opacity = G.cleared[k] ? 0.12 : 0.3 + Math.sin(G.t * 3) * 0.08; }
+  for (const h of HAUNTS) { h.sig.rotation.z -= dt * 0.6; if (h.pillar.visible) h.pillar.material.opacity = 0.22 + Math.sin(G.t * 2.4) * 0.08; }
   for (const t of tonics) if (!t.taken) { t.core.rotation.y += dt * 2; t.core.position.y = 0.6 + Math.sin(G.t * 3) * 0.1; }
   hud.willFill.style.width = (G.will / G.maxWill * 100) + '%';
   $('willBar').classList.toggle('low', G.will < 25);
@@ -1497,7 +1638,7 @@ tapBtn($('title'), () => {
   document.body.classList.add('exp');
   G.mode = 'transition';
   const p = V3(), q = new THREE.Quaternion(); exploreCamTarget(p, q);
-  animateCam(p, q, 1.6, () => { G.mode = 'explore'; banner('WARDLINE', 'Old Town District — 11:47 PM', 2.6); setTimeout(() => { if (G.mode === 'explore') hint('Drag anywhere to walk. Talk to Detective Marrow.', 5); }, 1500); });
+  animateCam(p, q, 1.6, () => { G.mode = 'explore'; banner('BURNT OUT', 'in Old Town · 11:47 PM', 2.6, 'gold'); setTimeout(() => { if (G.mode === 'explore') hint('Drag anywhere to walk. Talk to Detective Marrow.', 5); }, 1500); });
 });
 // for automated testing
-window.__wardline = { RPG, rpgApi, gainXp, pageProps, endEncounter, pickAt, render: () => renderer.render(scene, camera), interact, retryEncounter, ANCHORS, hurtPlayer, G, player, startEncounter, enemies, ENC, step, camera, renderer, scene, get E() { return E; }, shoot, castFlare, armFlare, ctl, spawnEnemy, fireBolt, dropWard, W };
+window.__game = { RPG, rpgApi, gainXp, pageProps, endEncounter, pickAt, render: () => renderer.render(scene, camera), interact, retryEncounter, ANCHORS, hurtPlayer, G, player, startEncounter, enemies, ENC, step, camera, renderer, scene, get E() { return E; }, shoot, castFlare, armFlare, ctl, spawnEnemy, fireBolt, dropWard, W };

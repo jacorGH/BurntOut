@@ -148,7 +148,7 @@ body.enc #ammo { display: block; }
   background: radial-gradient(ellipse at 50% 60%, rgba(20, 10, 40, 0.2), rgba(8, 4, 18, 0.85)); transition: opacity 0.8s; }
 #title.gone { opacity: 0; pointer-events: none; }
 .logo { font-size: clamp(42px, 12vw, 96px); letter-spacing: 8px; color: #ffe9c0;
-  text-shadow: 0 5px 0 #6a1020, 0 9px 0 #000, 0 0 40px rgba(255, 60, 90, 0.6); }
+  text-shadow: 0 5px 0 #7a2a10, 0 9px 0 #000, 0 0 40px rgba(255, 110, 40, 0.7); }
 .logo.sm { font-size: clamp(28px, 7vw, 52px); }
 .tag { margin-top: 10px; font-size: 14px; color: #c8b8ff; letter-spacing: 2px; }
 .press { margin-top: 34px; font-size: 16px; letter-spacing: 4px; animation: blink 0.6s infinite alternate; }
@@ -238,3 +238,12 @@ body.slowmo #c { filter: saturate(0.6) sepia(0.25); }
 .cta.ghost { background: transparent; margin-left: 8px; }
 
 @media (max-height: 430px) { .btn.recall { left: calc(114px + env(safe-area-inset-left)); width: 60px; height: 60px; } }
+
+/* area name card (Zelda-style) */
+#area { position: fixed; left: 50%; top: 28%; transform: translateX(-50%); text-align: center; pointer-events: none; opacity: 0;
+  font-size: clamp(20px, 5vw, 34px); letter-spacing: 6px; color: #ffe8c8; text-shadow: 0 3px 0 #000, 0 0 18px rgba(255, 180, 90, 0.5); white-space: nowrap; }
+#area small { display: block; font-size: 12px; letter-spacing: 3px; color: #c8b8ff; margin-top: 4px; }
+#area.show { animation: areaIn 3s ease forwards; }
+@keyframes areaIn { 0% { opacity: 0; transform: translateX(-50%) translateY(8px); } 15% { opacity: 1; transform: translateX(-50%); } 75% { opacity: 1; } 100% { opacity: 0; } }
+.logoSub { font-size: clamp(20px, 5vw, 36px); letter-spacing: 10px; color: #ffb060; margin-top: -4px; font-style: italic;
+  text-shadow: 0 3px 0 #000, 0 0 20px rgba(255, 120, 40, 0.7); }

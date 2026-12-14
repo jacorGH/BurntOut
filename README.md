@@ -1,4 +1,4 @@
-# WARDLINE — vertical slice
+# BURNT OUT IN OLD TOWN — vertical slice
 
 A mobile-first HD-2D arcade rail shooter crossed with a Zelda-style open district.
 You explore a rain-soaked Old Town in a tilted HD-2D view. When you step onto a red
@@ -14,10 +14,19 @@ the fight plays like a light-gun arcade game: pop up, shoot, duck, shield and ca
 - **St. Varna Plaza**: boss fight with Mother Sanguine (volleys, summons and, in phase 2,
   the Crimson Lance, which goes through cover and must be parried or dodged by switching cover).
 
+## Places and events
+- **Long alleys**: The Narrows (off Rook Street) and the Canal Walk (off the Night Market) open up
+  once you've cleared those ambushes. Each area shows its name as you walk in.
+- **Trapped**: walk into Tanner's Yard and thorns seal the way out until you win.
+- **Work the event to move on**: in the Old Ironworks, snuff three blood candles (each one is a fight)
+  to break the seal on the foundry vault.
+- **Free to leave**: hauntings linger in the alleys. Tap FIGHT to take one on, or just walk past.
+- The minimap now follows you and marks ambushes, hauntings, candles and lore pages.
+
 ## Character building
 - **Levels**: kills earn XP. Every level-up and every ambush you clear lets you pick 1 of 3 **boons**
   from three paths: Gunslinger (gun), Warden (shield) and Evoker (magic). Some boons have two ranks.
-- **Lore pages**: six pages are hidden around Old Town (two only reachable after clearing an ambush).
+- **Lore pages**: eight pages are hidden around Old Town (two only reachable after clearing an ambush).
   Read and **study** them in the **GRIMOIRE** for lasting perks, like bullets that wound wraiths or
   vampires that can't mist away.
 - **RECALL**: once you've studied a page, you get a RECALL charge in each fight. It slows the world and
@@ -39,6 +48,9 @@ the fight plays like a light-gun arcade game: pop up, shoot, duck, shield and ca
 
 Keyboard for desktop testing: WASD walk, F talk. In fights: click to shoot, Space cover,
 Shift shield, Q flare, E gale, A/D switch cover, R reload.
+
+## Icons
+- `icons/`: app icon in every size the web app and stores need (1024 store icon, 512/192 for the manifest, 180 for iPhone home screen, 32 favicon).
 
 ## Files
 - `index.html`, `style.css`: page and HUD

@@ -227,21 +227,30 @@ export function buildWorld(scene) {
     return m;
   }
   const B = [
-    // south-west
+    // south-west (The Narrows alley runs x -40..-37, then west along z 58..62)
     [-21, -9, 9, 22, 10, 'brick', 1], [-21, -9, 22, 36, 16, 'stone', 1], [-21, -9, 36, 52, 9, 'plaster', 1],
-    [-34, -21, 9, 24, 13, 'brown', 1], [-46, -34, 9, 22, 8, 'brick', 1], [-60, -46, 9, 24, 14, 'stone', 0], [-60, -21, 24, 52, 7, 'brown', 0],
+    [-34, -21, 9, 24, 13, 'brown', 1], [-37, -34, 9, 24, 9, 'brick', 0], [-46, -40, 9, 24, 8, 'brick', 1], [-60, -46, 9, 24, 14, 'stone', 0],
+    [-37, -21, 24, 58, 8, 'brown', 1], [-60, -40, 24, 58, 9, 'cream', 1], [-37, -21, 58, 62, 8, 'stone', 0],
+    [-82, -60, 24, 58, 9, 'brick', 1], [-82, -21, 62, 76, 8, 'stone', 1],
+    // Tanner's Yard walls (yard x -104..-82, z 28..74)
+    [-114, -104, 18, 86, 9, 'brown', 1], [-104, -82, 16, 28, 7, 'brick', 1], [-104, -82, 74, 86, 8, 'stone', 0], [-82, -60, 16, 24, 8, 'cream', 0],
     // north-west
     [-21, -9, -22, -9, 12, 'stone', 1], [-21, -9, -34, -22, 18, 'brick', 0], [-34, -21, -22, -9, 9, 'plaster', 1],
     [-47, -34, -22, -9, 15, 'brick', 1], [-60, -47, -22, -9, 10, 'brown', 1], [-60, -21, -40, -22, 8, 'cream', 0],
     // south-east
     [9, 21, 9, 17, 9, 'brown', 1], [21, 34, 9, 17, 12, 'brick', 0], [9, 21, 21, 34, 14, 'brick', 1], [9, 21, 34, 52, 10, 'stone', 1],
     [21, 34, 21, 40, 8, 'plaster', 0], [34, 48, 9, 24, 11, 'stone', 1], [48, 60, 9, 22, 9, 'brick', 1], [21, 60, 24, 52, 7, 'cream', 0],
-    // north-east
+    // north-east (Canal Walk alley x 47..50 with the canal at x 50..54, then east along z -74..-70)
     [9, 21, -22, -9, 11, 'plaster', 1], [9, 21, -34, -22, 15, 'stone', 0], [21, 34, -22, -9, 17, 'brown', 1],
-    [34, 47, -22, -9, 8, 'brick', 1], [47, 60, -22, -9, 13, 'stone', 1], [21, 60, -40, -22, 8, 'cream', 0],
+    [34, 47, -22, -9, 8, 'brick', 1], [21, 47, -40, -22, 8, 'cream', 0], [40, 47, -70, -40, 9, 'brick', 1],
+    [54, 64, -22, -9, 13, 'stone', 1], [54, 64, -52, -22, 10, 'plaster', 1], [54, 64, -70, -52, 8, 'brick', 1],
+    [40, 64, -92, -74, 9, 'stone', 1],
+    // Old Ironworks yard walls (yard x 64..96, z -92..-52) + foundry vault (x 96..104, z -76..-68)
+    [64, 96, -104, -92, 12, 'brick', 1], [64, 96, -52, -40, 10, 'stone', 1], [96, 108, -104, -76, 11, 'brick', 0], [96, 108, -68, -40, 11, 'brick', 0],
+    [104, 114, -80, -64, 9, 'stone', 0],
     // plaza walls + ends
     [-40, -20, -84, -34, 11, 'stone', 0], [20, 40, -84, -34, 12, 'brick', 0], [-20, -10, -86, -74, 10, 'brown', 0], [10, 20, -86, -74, 10, 'brown', 0],
-    [-9, 9, 53, 62, 9, 'brick', 1], [60, 72, -30, 30, 10, 'stone', 0], [-72, -60, -30, 30, 10, 'brick', 0],
+    [-9, 9, 53, 62, 9, 'brick', 1], [60, 72, -30, 30, 10, 'stone', 0], [-72, -60, -30, 16, 10, 'brick', 0],
   ];
   B.forEach(b => building(...b));
   // church
@@ -278,6 +287,13 @@ export function buildWorld(scene) {
   for (const x of [16, 30, 44]) { lamp(x, -7.6, [0, 1]); lamp(-x, 7.6, [0, -1]); lamp(x + 6, 7.6, [0, -1]); lamp(-x - 6, -7.6, [0, 1]); }
   for (const [x, z] of [[-17, -40], [17, -40], [-17, -64], [17, -64]]) lamp(x, z, [0, 0]);
   lamp(30, 19, [0, 0]);
+  for (const z of [18, 32, 46]) lamp(-39.8, z, [1, 0]);
+  for (const x of [-50, -66]) lamp(x, 58.2, [0, 1]);
+  for (const [x, z] of [[-84, 46], [-102, 64], [-102, 34]]) lamp(x, z, [0, 0]);
+  for (const z of [-20, -36, -52, -66]) lamp(47.2, z, [1, 0]);
+  lamp(58, -73.8, [0, 1]);
+  for (const [x, z] of [[66, -55], [94, -55], [94, -90], [72, -90]]) lamp(x, z, [0, 0]);
+  lamp(100, -74, [0, 0]);
   for (const [x, z] of [[-7.6, -7.6], [7.6, 7.6]]) lamp(x, z, [0, 0]);
 
   // ---- props ----------------------------------------------------------------
@@ -392,7 +408,61 @@ export function buildWorld(scene) {
     const urn = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.25, 0.9, 8), lamb({ color: 0x6a6070 })); urn.position.set(7.8, 2.05, -52); scene.add(urn);
     barrel(-15, -45, true); barrel(15, -45, true);
   }
+  // ---- The Narrows (long alley west) -------------------------------------------
+  dumpster(-39.35, 28, false); crates(-37.6, 37, 0.8, 1.2, 1.0); barrel(-37.5, 50.5, true);
+  dumpster(-38.5, 41.6, true); // haunting cover
+  crates(-55, 60.8, 1.2, 0.9, 0.9); dumpster(-70, 59, true); barrel(-77, 61.3, false);
+  // laundry lines across the alley
+  for (const z of [26, 44]) for (let i = 0; i < 4; i++) {
+    const cl = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.8), lamb({ color: [0x8a2430, 0xd8d2c2, 0x24508a, 0x7a6a2a][i], side: THREE.DoubleSide }));
+    cl.position.set(-39.6 + i * 0.75, 5.4, z); scene.add(cl);
+  }
+  // ---- Tanner's Yard (sealed) ---------------------------------------------------
+  {
+    const vatMat = lamb({ color: 0x4a3a2c }), liq = lamb({ color: 0x2a0408, emissive: 0x300008 });
+    const vat = (x, z) => {
+      const v = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.3, 1.5, 10), vatMat); v.position.set(x, 0.75, z);
+      solidProp(v, x - 1.15, x + 1.15, z - 1.15, z + 1.15, 1.5, true);
+      const top = new THREE.Mesh(new THREE.CircleGeometry(1.05, 10), liq); top.rotation.x = -Math.PI / 2; top.position.set(x, 1.48, z); scene.add(top);
+    };
+    vat(-98, 44); vat(-87, 42); vat(-100, 58);
+    crates(-92, 54, 2.4, 1.2); dumpster(-86, 54.1, true);
+    car(-93, 37, true, '#5a3a2a', 'wreck'); crates(-84.5, 36, 1.2, 1.2); crates(-101, 47.5, 1.2, 2.0); barrel(-84, 68, true); barrel(-102, 30.5, true);
+    for (const z of [64, 68]) { const r = new THREE.Mesh(new THREE.BoxGeometry(6, 0.1, 0.1), postMat); r.position.set(-94, 2.4, z); scene.add(r);
+      for (let i = 0; i < 4; i++) { const h = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.6), lamb({ color: 0x6a4a34, side: THREE.DoubleSide })); h.position.set(-96.2 + i * 1.5, 1.6, z); scene.add(h); } }
+  }
+  // ---- Canal Walk (long alley east, canal on the east side) -------------------------
+  {
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(4, 60.8), new THREE.MeshPhongMaterial({ color: 0x0a1424, specular: 0x6688bb, shininess: 70 }));
+    water.rotation.x = -Math.PI / 2; water.position.set(52, 0.03, -39.6); scene.add(water);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.0, 60.8), postMat); rail.position.set(50.06, 0.5, -39.6); scene.add(rail);
+    for (let z = -10; z > -70; z -= 3) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.05, 0.14), postMat); p.position.set(50.06, 0.52, z); scene.add(p); }
+    W.colliders.push({ x0: 50, x1: 54, z0: -70, z1: -9.2, h: 1.0 });
+    crates(48.5, -52, 1.4, 1.4); // haunting cover
+    dumpster(47.6, -30, false); barrel(49.4, -44, true); crates(47.6, -62, 0.9, 1.4, 1.0); barrel(62, -71, true);
+  }
+  // ---- Old Ironworks (trial) ------------------------------------------------------
+  {
+    const fur = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 3), lamb({ color: 0x2a2228 })); fur.position.set(66.5, 1.5, -88); solidProp(fur, 64.5, 68.5, -89.5, -86.5, 3, false);
+    const mouth = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.1), lamb({ color: 0x000000, emissive: 0xff7a20 })); mouth.position.set(66.5, 0.9, -86.48); scene.add(mouth);
+    const chim = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1, 14, 8), lamb({ color: 0x3a2a26 })); chim.position.set(66.5, 8, -89); scene.add(chim);
+    W.lamps.push(new THREE.Vector3(66.5, 1.4, -85.5)); W.lamps[W.lamps.length - 1].fire = true;
+    crates(72.5, -59.5, 1.4, 1.4); crates(89.5, -59.5, 1.4, 1.4); dumpster(80, -85.8, true);
+    car(76, -80, true, '#3a3a40', 'wreck'); crates(84, -66, 1.4, 1.4); crates(91, -78, 1.2, 2.4); barrel(70, -72, true); barrel(90, -88, true);
+    for (const [x, z] of [[78, -68], [86, -74]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(3, 0.4, 0.4), lamb({ color: 0x4a4a52 })); b.position.set(x, 0.2, z); scene.add(b); }
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), lamb({ color: 0x2a2630 })); floor.rotation.x = -Math.PI / 2; floor.position.set(100, 0.02, -72); scene.add(floor);
+    // blood candles
+    W.props.candles = [[70, -56], [92, -56], [80, -89.5]].map(([x, z]) => {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 0.7), lamb({ color: 0x4a4852 })); base.position.set(x, 0.4, z); solidProp(base, x - 0.35, x + 0.35, z - 0.35, z + 0.35, 0.8, false);
+      const cdl = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.5, 6), lamb({ color: 0x5a0a14, emissive: 0x200004 })); cdl.position.set(x, 1.05, z); scene.add(cdl);
+      const fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff2040, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+      fl.position.set(x, 1.45, z); fl.scale.set(0.9, 1.3, 1); scene.add(fl); W.anim.push({ t: 'fire', m: fl, o: x, s: 0.6 });
+      const lp = new THREE.Vector3(x, 1.6, z); lp.fire = true; W.lamps.push(lp);
+      return { pos: new THREE.Vector3(x, 0, z), flame: fl, light: lp, snuffed: false };
+    });
+  }
   // Alley: thorns + chest
+  let thornMat;
   {
     const thornC = canvas(32, 32), g = thornC.getContext('2d'), r = rng(9);
     for (let i = 0; i < 40; i++) {
@@ -402,33 +472,58 @@ export function buildWorld(scene) {
       g.stroke();
     }
     g.fillStyle = '#d8c8c0'; for (let i = 0; i < 40; i++) g.fillRect((r() * 32) | 0, (r() * 32) | 0, 1, 1);
-    const tt = tex(thornC); const tm = lamb({ map: tt, alphaTest: 0.5, side: THREE.DoubleSide, emissive: 0x501020 });
+    const tt = tex(thornC); const tm = lamb({ map: tt, alphaTest: 0.5, side: THREE.DoubleSide, emissive: 0x501020 }); thornMat = tm;
     const hedge = new THREE.Group();
     for (let i = 0; i < 5; i++) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.6), tm); pl.position.set(14 + (i % 2) * 0.4, 1.3, 17.6 + i * 0.75); pl.rotation.y = Math.PI / 2 + (i % 2 ? 0.4 : -0.4); hedge.add(pl); }
     scene.add(hedge);
     const col = { x0: 13.4, x1: 15, z0: 17, z1: 21, h: 2.6 }; W.colliders.push(col);
     W.props.hedge = { group: hedge, col, pos: new THREE.Vector3(14, 0, 19) };
-    const chestTex = simpleTex(8, 6, (c) => { c.fillStyle = '#6b3a1e'; c.fillRect(0, 0, 8, 6); c.fillStyle = '#d6a845'; c.fillRect(0, 2, 8, 1); c.fillRect(3, 2, 2, 2); c.fillStyle = '#3a1e0e'; c.fillRect(0, 0, 8, 1); });
-    const chest = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.8), lamb({ map: chestTex })); chest.position.set(31.5, 0.46, 19);
-    solidProp(chest, 30.9, 32.1, 18.6, 19.4, 0.8, false);
-    const lid = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.2, 0.84), lamb({ color: 0x5a3018 })); lid.position.set(31.5, 0.96, 19); scene.add(lid);
-    W.props.chest = { mesh: chest, lid, pos: new THREE.Vector3(31.5, 0, 19), opened: false };
   }
-  // ---- blood ward gate -------------------------------------------------------
+  const chestTex = simpleTex(8, 6, (c) => { c.fillStyle = '#6b3a1e'; c.fillRect(0, 0, 8, 6); c.fillStyle = '#d6a845'; c.fillRect(0, 2, 8, 1); c.fillRect(3, 2, 2, 2); c.fillStyle = '#3a1e0e'; c.fillRect(0, 0, 8, 1); });
+  function makeChest(x, z) {
+    const chest = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.8), lamb({ map: chestTex })); chest.position.set(x, 0.46, z);
+    solidProp(chest, x - 0.6, x + 0.6, z - 0.4, z + 0.4, 0.8, false);
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.2, 0.84), lamb({ color: 0x5a3018 })); lid.position.set(x, 0.96, z); scene.add(lid);
+    return { mesh: chest, lid, pos: new THREE.Vector3(x, 0, z), opened: false };
+  }
+  W.props.chest = makeChest(31.5, 19);
+  W.props.vaultChest = makeChest(101.5, -72);
+  // thorn wall that can spring up to seal an area (starts hidden, collider off)
+  function thornWall(x0, x1, z0, z1, shown) {
+    const g = new THREE.Group(), alongZ = (z1 - z0) > (x1 - x0), len = alongZ ? z1 - z0 : x1 - x0, n = Math.ceil(len / 0.8) + 1;
+    for (let i = 0; i < n; i++) {
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.0), thornMat);
+      const t = i / (n - 1);
+      pl.position.set(alongZ ? (x0 + x1) / 2 + (i % 2) * 0.3 : x0 + t * len, 1.5, alongZ ? z0 + t * len : (z0 + z1) / 2 + (i % 2) * 0.3);
+      pl.rotation.y = (alongZ ? Math.PI / 2 : 0) + (i % 2 ? 0.4 : -0.4); g.add(pl);
+    }
+    scene.add(g); g.visible = !!shown; g.scale.y = shown ? 1 : 0.01;
+    const col = { x0, x1, z0, z1, h: 3, off: !shown }; W.colliders.push(col);
+    return { group: g, col };
+  }
+  W.props.seals = { tanner: thornWall(-82.6, -81.6, 58, 62, false) };
+  // ---- blood ward gates -------------------------------------------------------
+  let gateTex;
   {
     const c = canvas(64, 64), g = c.getContext('2d'), r = rng(11);
-    g.fillStyle = 'rgba(0,0,0,0)'; g.clearRect(0, 0, 64, 64);
     for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,${(r() * 60) | 0},${(r() * 80) | 0},${0.3 + r() * 0.7})`; g.fillRect((r() * 64) | 0, (r() * 64) | 0, 1 + ((r() * 3) | 0), 1); }
     for (let i = 0; i < 10; i++) { const x = (r() * 58) | 0, y = (r() * 58) | 0; g.strokeStyle = '#ff3a5a'; g.strokeRect(x, y, 5, 5); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 5, y + 5); g.stroke(); }
-    const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 3);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(18, 12), new THREE.MeshBasicMaterial({ map: t, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, color: 0xff6070 }));
-    m.position.set(0, 6, -33); scene.add(m);
-    const veil = new THREE.Mesh(new THREE.PlaneGeometry(18, 12), new THREE.MeshBasicMaterial({ color: 0x500010, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
-    veil.position.set(0, 6, -33.05); scene.add(veil);
-    const col = { x0: -9, x1: 9, z0: -33.4, z1: -32.6, h: 12 }; W.colliders.push(col);
-    W.props.gate = { mesh: m, veil, tex: t, col, active: true };
-    W.anim.push({ t: 'gate', m, tex: t });
+    gateTex = c;
   }
+  function wardGate(cx, cz, width, height, alongZ) {
+    const t = tex(gateTex); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(width / 4.5, height / 4);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: t, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, color: 0xff6070 }));
+    m.position.set(cx, height / 2, cz); if (alongZ) m.rotation.y = Math.PI / 2; scene.add(m);
+    const veil = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ color: 0x500010, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
+    veil.position.set(cx + (alongZ ? 0.05 : 0), height / 2, cz - (alongZ ? 0 : 0.05)); if (alongZ) veil.rotation.y = Math.PI / 2; scene.add(veil);
+    const col = alongZ ? { x0: cx - 0.4, x1: cx + 0.4, z0: cz - width / 2, z1: cz + width / 2, h: height, gate: true }
+      : { x0: cx - width / 2, x1: cx + width / 2, z0: cz - 0.4, z1: cz + 0.4, h: height, gate: true };
+    W.colliders.push(col);
+    W.anim.push({ t: 'gate', m, tex: t });
+    return { mesh: m, veil, tex: t, col, active: true };
+  }
+  W.props.gate = wardGate(0, -33, 18, 12, false);
+  W.props.vaultGate = wardGate(96, -72, 8, 6, true);
   // ---- rain -----------------------------------------------------------------
   {
     const N = 700, pos = new Float32Array(N * 6);
@@ -443,7 +538,7 @@ export function buildWorld(scene) {
 
 export function updateWorldAnim(W, t, dt, center) {
   for (const a of W.anim) {
-    if (a.t === 'fire') { const f = 1 + Math.sin(t * 17 + a.o) * 0.12 + Math.sin(t * 7.3 + a.o) * 0.1; a.m.scale.set(1.3 * f, 1.8 * (2 - f), 1); }
+    if (a.t === 'fire') { const f = 1 + Math.sin(t * 17 + a.o) * 0.12 + Math.sin(t * 7.3 + a.o) * 0.1, k = a.s || 1; a.m.scale.set(1.3 * f * k, 1.8 * (2 - f) * k, 1); }
     else if (a.t === 'police') a.m.material.emissive.setHex(Math.floor(t * 3) % 2 ? 0xff2030 : 0x2050ff);
     else if (a.t === 'gate' && a.m.visible) { a.tex.offset.y -= dt * 0.15; a.tex.offset.x = Math.sin(t * 0.7) * 0.05; a.m.material.opacity = 0.75 + Math.sin(t * 3) * 0.2; }
   }

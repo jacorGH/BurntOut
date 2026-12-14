@@ -49,6 +49,12 @@ export const PAGES = [
   { id: 'parish', pos: [-7.6, -25], title: 'St. Varna Parish Journal, Last Entry',
     text: ['She came in through the rose window and sang the candles out. Her lance is slow, but it goes through stone.', 'Her crown of thorns is where she is still mortal. I saw her flinch when the light touched it.'],
     effect: "Mother Sanguine's weak spot is larger, and her Crimson Lance is easier to parry." },
+  { id: 'ledger', pos: [-100, 33], title: "Tanner's Ledger, Back Page",
+    text: ['Hides bought: 0. Hides sold: 0. Blood bought: 40 barrels, paid in teeth.', 'Remedy for the shakes after a night on the vats: half a tonic, then the other half. Never drink it all at once. Wasteful.'],
+    effect: 'Tonics and dropped hearts heal twice as much.' },
+  { id: 'foundry', pos: [102.6, -69.6], title: 'Foundry Sigil Plate',
+    text: ['Stamped into iron: a ring of names, every one a smith who stayed late and remembered too much.', 'Run your thumb along it and you can hold a thought steady while the world races past.'],
+    effect: '+1 RECALL charge per fight.' },
 ];
 
 export const BESTIARY = {
