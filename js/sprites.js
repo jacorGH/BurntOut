@@ -287,3 +287,27 @@ export function runeHandCanvas() {
   bake(p, c.getContext('2d'), g.getContext('2d'), 0, new Uint8Array(40 * 40), 40);
   return c;
 }
+
+// ---- Act II townsfolk ---------------------------------------------------------
+export function nunAtlas() {
+  const c = { habit: '#1c1a24', habitL: '#2c2836', coif: '#e8e4dc', skin: '#e6c2a4', boot: '#121016' };
+  const f = (p, k) => {
+    R(p, 7, 12, 10, 18, c.habit); R(p, 6, 22, 12, 9, c.habit); R(p, 5, 28, 14, 3, c.habit); R(p, 8, 31, 3, 2, c.boot); R(p, 13, 31, 3, 2, c.boot);
+    R(p, 8, 12, 8, 3, c.coif); R(p, 10, 15, 4, 1, c.coif);
+    R(p, 4, 14, 3, 9, c.habitL); R(p, 17, 14, 3, 9, c.habitL); R(p, 8, 20 - k, 3, 2, c.skin); R(p, 13, 20 - k, 3, 2, c.skin); // hands clasped
+    R(p, 7, 2, 10, 4, c.habit); R(p, 6, 5, 12, 8, c.habit); R(p, 8, 4, 8, 8, c.coif);
+    R(p, 9, 5, 6, 6, c.skin); D(p, 10, 7, '#1a1218'); D(p, 13, 7, '#1a1218'); R(p, 11, 9, 2, 1, '#a0605a');
+  };
+  return atlas(24, 36, [p => f(p, 0), p => f(p, 1)]);
+}
+export function ferrymanAtlas() {
+  const c = { coat: '#c8a030', coatD: '#8a6a1c', skin: '#d8a888', beard: '#b8b4ac', pants: '#2a3040', boot: '#1c1610' };
+  const f = (p, k) => {
+    legs(p, 0, c.pants, c.boot, 9, 13, 29, 5);
+    R(p, 6, 13, 12, 15, c.coat); R(p, 11, 13, 2, 15, c.coatD); R(p, 4, 14, 2, 9, c.coat); R(p, 18, 14, 2, 9, c.coat);
+    R(p, 4, 23, 2, 2, c.skin); R(p, 18, 23 - k, 2, 2, c.skin); R(p, 19, 8 - k, 1, 16, '#5a4028'); G(p, 19, 7 - k, '#ffd070'); // pole lantern
+    R(p, 8, 6, 8, 6, c.skin); R(p, 8, 10, 8, 4, c.beard); D(p, 10, 8, '#141014'); D(p, 13, 8, '#141014');
+    R(p, 6, 3, 12, 3, c.coat); R(p, 5, 6, 14, 1, c.coatD); // sou'wester
+  };
+  return atlas(24, 36, [p => f(p, 0), p => f(p, 1)]);
+}

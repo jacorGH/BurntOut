@@ -65,7 +65,10 @@ const KIT = {
   player: loaded.cole || kit(SP.playerAtlas()), marrow: kit(SP.detectiveAtlas()), teodor: kit(SP.vendorAtlas()),
   zombie: loaded.zombie || kit(SP.zombieAtlas()), ghoul: kit(SP.ghoulAtlas()), vampire: loaded.vampire || kit(SP.vampireAtlas()),
   wraith: kit(SP.wraithAtlas()), boss: kit(SP.bossAtlas()),
+  agnes: kit(SP.nunAtlas()), grub: kit(SP.ferrymanAtlas()),
 };
+KIT.drowned = KIT.zombie; // same body, river-soaked tint
+KIT.count = loaded.vampire ? kit(loaded.vampire.atlas, loaded.vampire.atlas.fh / 2.9) : kit(SP.vampireAtlas(), 36 / 2.9);
 function makeSprite(k) {
   const map = k.map.clone(), glow = k.glow.clone();
   const mat = new THREE.MeshLambertMaterial({ map, emissiveMap: glow, emissive: 0xffffff, transparent: true, alphaTest: 0.01 });
@@ -131,13 +134,15 @@ const G = {
   mode: 'title', t: 0, score: 0, hearts: 8, maxHearts: 8, will: 100,
   hasGale: false, cleared: { A: false, B: false, C: false }, objective: '',
   tonicsTaken: 0, hedgeBurned: false,
-  trail: [], level: 1, xp: 0, boons: {}, pickQueue: [], maxWill: 100, kills: {}, seen: {}, pages: {},
+  act2: false, hasBind: false, quest: { rosary: 0 }, trail: [], level: 1, xp: 0, boons: {}, pickQueue: [], maxWill: 100, kills: {}, seen: {}, pages: {},
 };
 const rk = (id) => RPG.rank(G, id);
 const knows = (id) => RPG.studied(G, id);
 const maxAmmo = () => 6 + 2 * rk('cylinder');
 const flareCost = () => 30 - 10 * rk('kindling');
-const parryWindow = (lance) => 0.32 * (1 + 0.5 * rk('wideward')) + (lance && knows('parish') ? 0.3 : 0);
+const bindCost = () => 20 - (knows('bellrope') ? 10 : 0);
+const bossLore = (e) => (e && e.cfg && e.cfg.kit === 'count') ? 'invitation' : 'parish';
+const parryWindow = (lance, owner) => 0.32 * (1 + 0.5 * rk('wideward')) + (lance && knows(bossLore(owner)) ? 0.3 : 0);
 const recallMax = () => (RPG.PAGES.some(p => knows(p.id)) ? 1 : 0) + rk('scholar') + (knows('foundry') ? 1 : 0);
 function recomputeStats() { G.maxWill = 100 + 25 * rk('ironwill') + (knows('primer') ? 25 : 0); G.will = Math.min(G.will, G.maxWill); }
 function gainXp(n, pos) {
@@ -171,10 +176,40 @@ const npcs = [
     'TEODOR: Thorns hate fire, my friend. Stand close and call your FLARE.',
   ] },
 ];
-for (const n of npcs) { n.mesh = makeSprite(n.kit); n.mesh.position.copy(n.pos); W.colliders.push({ x0: n.pos.x - 0.35, x1: n.pos.x + 0.35, z0: n.pos.z - 0.3, z1: n.pos.z + 0.3, h: 1.8 }); }
+npcs[0].act2Lines = [
+  'MARROW: You did it. The ward is gone and the church bells are ringing on their own.',
+  'MARROW: Bad news. A black barge just tied up at the Wharf. Something called the Vesper Court wants its city back.',
+  'MARROW: The church\'s back door opens onto Bell Street and the Iron Bridge. The Wharf is on the other side. Go.',
+];
+npcs.push(
+  { name: 'Agnes', kit: KIT.agnes, pos: V3(-24, 0, -152), lines: () => agnesLines() },
+  { name: 'Grub', kit: KIT.grub, pos: V3(7.5, 0, -128.6), lines: [
+    'GRUB: Ferry\'s shut. River\'s full of the drowned tonight, every sailor the Count ever fed to the water.',
+    'GRUB: They climb up slow and spit brine. Hit \'em in the head, or chain \'em with that BIND trick and let \'em drip.',
+    'GRUB: His bats come in a fan. Duck behind something, or put up that blue shield of yours.',
+  ] },
+);
+function agnesLines() {
+  const q = G.quest;
+  if (q.rosary === 0) { q.rosary = 1; setObjective(); return [
+    'SISTER AGNES: You\'re the wizard who put the Mother down. Bless you, and God help you.',
+    'SISTER AGNES: They dragged my rosary into Warehouse 9 when they took the dockhands. It was my mother\'s.',
+    'SISTER AGNES: Bring it back and I\'ll pray over your wounds. Proper prayer. It works on hearts.',
+  ]; }
+  if (q.rosary === 1) return ['SISTER AGNES: Warehouse 9 is up the row, past the cream warehouses. Mind the drains.'];
+  if (q.rosary === 2) {
+    q.rosary = 3; G.maxHearts += 2; G.hearts = G.maxHearts; drawHearts(); sfx.pickup(); setObjective();
+    G.pickQueue.push('A BLESSING');
+    dlgAfter = () => { G.mode = 'pick'; RPG.runPicks(rpgApi, () => { G.mode = 'explore'; }); };
+    return ['SISTER AGNES: My rosary! You found it.', 'She presses it to your hands and prays. Max hearts +1, fully healed, and a blessing to choose.'];
+  }
+  return ['SISTER AGNES: The Count came in on the black tide. He waits on the pier like a guest who expects to be fed.'];
+}
+for (const n of npcs) { n.mesh = makeSprite(n.kit); n.mesh.position.copy(n.pos); n.col = { x0: n.pos.x - 0.35, x1: n.pos.x + 0.35, z0: n.pos.z - 0.3, z1: n.pos.z + 0.3, h: 1.8 }; W.colliders.push(n.col); }
+function moveNpc(n, x, z) { n.pos.set(x, 0, z); n.mesh.position.copy(n.pos); Object.assign(n.col, { x0: x - 0.35, x1: x + 0.35, z0: z - 0.3, z1: z + 0.3 }); }
 
 // tonics (explore pickups)
-const tonics = [V3(-7.2, 0, 26), V3(27, 0, 19.6), V3(7.6, 0, -19), V3(-38.5, 0, 31), V3(48.5, 0, -40), V3(-100, 0, 70), V3(94, 0, -70)].map(p => {
+const tonics = [V3(-7.2, 0, 26), V3(27, 0, 19.6), V3(7.6, 0, -19), V3(-38.5, 0, 31), V3(48.5, 0, -40), V3(-100, 0, 70), V3(94, 0, -70), V3(6.5, 0, -100), V3(-20, 0, -140), V3(36, 0, -208)].map(p => {
   const s = new THREE.Sprite(glowMat(0xff4060, 0.9)); s.scale.set(0.9, 0.9, 1); s.position.copy(p).setY(0.6); scene.add(s);
   const core = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.3, 0.18), new THREE.MeshLambertMaterial({ color: 0x000000, emissive: 0xff5070 }));
   core.position.copy(p).setY(0.6); scene.add(core);
@@ -195,18 +230,19 @@ const ZONES = {
   A: { rect: [-22, -17, -9, 9], c: [-19.5, 0], name: 'ROOK STREET' },
   B: { rect: [17, 22, -9, 9], c: [19.5, 0], name: 'NIGHT MARKET' },
   C: { rect: [-9, 9, -41, -36], c: [0, -38.5], name: 'ST. VARNA PLAZA' },
+  D: { rect: [-4, 4, -171, -166], c: [0, -168.5], name: 'THE BLACK PIER' },
 };
 for (const k in ZONES) {
   const z = ZONES[k];
   const m = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), new THREE.MeshBasicMaterial({ map: SIG_RED, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   m.rotation.x = -Math.PI / 2; m.position.set(z.c[0], 0.12, z.c[1]); scene.add(m); z.sig = m;
   const pillar = new THREE.Sprite(glowMat(0xff2040, 0.35)); pillar.scale.set(6, 9, 1); pillar.position.set(z.c[0], 3, z.c[1]); scene.add(pillar); z.pillar = pillar;
-  if (k === 'C') { m.visible = false; pillar.visible = false; }
+  if (k === 'C' || k === 'D') { m.visible = false; pillar.visible = false; }
 }
 
 // hauntings: optional fights you can walk away from
 const SIG_TEAL = sigilTex('#7fffe0');
-const HAUNTS = [{ key: 'H1', pos: V3(-38.5, 0, 38.6) }, { key: 'H2', pos: V3(48.5, 0, -48.6) }].map(h => {
+const HAUNTS = [{ key: 'H1', pos: V3(-38.5, 0, 38.6) }, { key: 'H2', pos: V3(48.5, 0, -48.6) }, { key: 'H3', pos: V3(-49.6, 0, -129) }].map(h => {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), new THREE.MeshBasicMaterial({ map: SIG_TEAL, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   m.rotation.x = -Math.PI / 2; m.position.copy(h.pos).setY(0.12); scene.add(m);
   const pillar = new THREE.Sprite(glowMat(0x60ffd0, 0.3)); pillar.scale.set(3, 6, 1); pillar.position.copy(h.pos).setY(2.2); scene.add(pillar);
@@ -321,7 +357,49 @@ const ENC = {
         [['vampire', 0, 0, 0], ['vampire', 1, 0, 1.2], ['wraith', 80, -58, 1.5], ['ghoul', 75, -60, 2.5]],
       ] },
   ] },
-  C: { name: 'ST. VARNA PLAZA', boss: true, stages: [
+  // ---- ACT II ----
+  BR: { name: 'THE IRON BRIDGE', boon: true, stages: [
+    { covers: [{ p: [-2, -110.3], l: [-2, -140], start: 1 }, { p: [2, -110.4], l: [2, -140] }],
+      perches: [[-8, 4.6, -133.6], [10, 4.6, -133.6], [0, 0, -130]],
+      waves: [
+        [['drowned', -3, -121, 0.3], ['drowned', 3, -122, 1], ['zombie', 0, -130, 1.6], ['ghoul', -2, -132, 2.4]],
+        [['vampire', 0, 0, 0], ['drowned', -3, -120, 0.8], ['drowned', 3, -121, 1.5], ['ghoul', 2, -131, 2.5], ['vampire', 1, 0, 4]],
+      ] },
+    { covers: [{ p: [-2, -118.4], l: [-2, -145] }, { p: [2, -118.5], l: [2, -145] }],
+      perches: [[-8, 4.6, -133.6], [10, 4.6, -133.6], [0, 0, -131]],
+      waves: [
+        [['wraith', 0, -130, 0.3], ['drowned', -3, -123, 0.8], ['drowned', 3, -123, 1.4], ['ghoul', -1, -132, 2]],
+        [['vampire', 0, 0, 0], ['vampire', 1, 0, 1.5], ['drowned', -3, -123, 1], ['zombie', 1, -131, 2], ['ghoul', -2, -132, 3]],
+      ] },
+  ] },
+  W9: { name: 'WAREHOUSE 9', boon: true, stages: [
+    { covers: [{ p: [23.4, -194.2], l: [48, -196], start: 1 }, { p: [23.4, -203.2], l: [48, -200] }],
+      perches: [[49.6, 4.6, -195], [35, 4.6, -211.6], [49.6, 4.6, -205], [46, 0, -199]],
+      waves: [
+        [['ghoul', 47, -192, 0.3], ['ghoul', 47, -207, 1], ['zombie', 48, -199, 1.6], ['drowned', 46, -210, 2.2]],
+        [['vampire', 0, 0, 0], ['wraith', 46, -199, 1], ['ghoul', 47, -193, 1.8], ['zombie', 48, -205, 2.5], ['vampire', 1, 0, 3.5]],
+      ] },
+    { covers: [{ p: [33.2, -196], l: [50, -198] }, { p: [33.2, -204], l: [50, -202] }],
+      perches: [[49.6, 4.6, -195], [35, 4.6, -211.6], [49.6, 4.6, -205], [46, 0, -199]],
+      waves: [
+        [['drowned', 47, -190, 0.3], ['drowned', 47, -208, 0.8], ['ghoul', 48, -199, 1.5], ['ghoul', 46, -204, 2.2]],
+        [['vampire', 0, 0, 0], ['vampire', 2, 0, 1.5], ['wraith', 47, -199, 1], ['zombie', 47, -193, 2], ['zombie', 47, -206, 2.6]],
+      ] },
+  ] },
+  H3: { name: 'A HAUNTING', small: true, stages: [
+    { covers: [{ p: [-51.6, -129], l: [-90, -129], start: 1 }],
+      perches: [[-80, 4.6, -133.6], [-66, 4.6, -133.6], [-90, 0, -130]],
+      waves: [
+        [['drowned', -70, -125, 0.3], ['drowned', -74, -125, 1], ['drowned', -80, -130, 1.8], ['zombie', -85, -131, 2.6]],
+        [['vampire', 0, 0, 0], ['drowned', -66, -125, 0.8], ['drowned', -72, -125, 1.6], ['wraith', -82, -129, 2.2]],
+      ] },
+  ] },
+  D: { name: 'THE BLACK PIER', boss: true, bossKey: 'count', stages: [
+    { covers: [{ p: [-7, -176.7], l: [-2, -212] }, { p: [0, -177.7], l: [0, -212], start: 1 }, { p: [7, -176.7], l: [2, -212] }],
+      perches: [[0, 2.2, -209], [-11, 1.2, -198], [11, 1.2, -198], [-13.6, 4.6, -192], [13.6, 4.6, -188]],
+      waves: [['boss']] },
+  ] },
+  C: { name: 'ST. VARNA PLAZA', boss: true, boon: true, stages: [
     { covers: [{ p: [-8.2, -49.5], l: [-2, -71] }, { p: [0, -50.5], l: [0, -71], start: 1 }, { p: [7.8, -50.0], l: [2, -71] }],
       perches: [[0, 0.6, -70.2], [-6.1, 5.8, -71.6], [6.1, 5.8, -71.6], [0, 8.2, -70.5]],
       waves: [['boss']] },
@@ -391,19 +469,24 @@ function addScore(n, pos, label) {
 function setObjective() {
   const n = (G.cleared.A ? 1 : 0) + (G.cleared.B ? 1 : 0);
   G.objective = n < 2 ? `Break the blood anchors (${n}/2) — Rook St. (west) and the Night Market (east)`
-    : !G.cleared.C ? 'The ward is down. Enter St. Varna Plaza (north).' : 'District saved.';
+    : !G.cleared.C ? 'The ward is down. Enter St. Varna Plaza (north).'
+    : !G.cleared.BR ? 'Go through St. Varna\'s back door and cross the Iron Bridge'
+    : !G.cleared.D ? 'Find the Vesper Court\'s envoy on the Black Pier' : 'Old Town sleeps. For now.';
   if (n >= 1 && !G.cleared.C) G.objective += ' · Side: explore the long alleys off Rook St. and the Night Market';
+  if (G.act2 && !G.cleared.D) { const q = G.quest.rosary; if (q === 1) G.objective += " · Side: find Sister Agnes's rosary in Warehouse 9"; if (q === 2) G.objective += ' · Side: bring the rosary to Sister Agnes'; }
   hud.obj.textContent = G.objective;
 }
 
 // ---------------------------------------------------------------- minimap
 const mm = $('minimap'), mmg = mm.getContext('2d');
-const MM = { x0: -118, z0: -108, w: 236, h: 200, s: 1.15 };
+const MM = { x0: -142, z0: -232, w: 284, h: 326, s: 1.15 };
 const mmBase = SP.canvas(Math.ceil(MM.w * MM.s), Math.ceil(MM.h * MM.s));
 {
   const g = mmBase.getContext('2d');
   g.fillStyle = '#100c1e'; g.fillRect(0, 0, mmBase.width, mmBase.height);
-  g.fillStyle = '#2c2840'; g.fillRect((-118 - MM.x0) * MM.s, 0, MM.w * MM.s, MM.h * MM.s);
+  g.fillStyle = '#2c2840'; g.fillRect(0, 0, MM.w * MM.s, MM.h * MM.s);
+  g.fillStyle = '#122040'; g.fillRect(0, (-124 - MM.z0) * MM.s, MM.w * MM.s, 16 * MM.s); g.fillRect((-20 - MM.x0) * MM.s, 0, 40 * MM.s, (-206 - MM.z0) * MM.s);
+  g.fillStyle = '#2c2840'; g.fillRect((-4 - MM.x0) * MM.s, (-124 - MM.z0) * MM.s, 8 * MM.s, 16 * MM.s);
   g.fillStyle = '#4a4466';
   for (const c of W.colliders) if (!c.thin && c.h > 5) g.fillRect((c.x0 - MM.x0) * MM.s, (c.z0 - MM.z0) * MM.s, (c.x1 - c.x0) * MM.s, (c.z1 - c.z0) * MM.s);
   g.fillStyle = '#1a3050'; g.fillRect((50 - MM.x0) * MM.s, (-70 - MM.z0) * MM.s, 4 * MM.s, 61 * MM.s);
@@ -415,7 +498,7 @@ function drawMinimap() {
   mmg.drawImage(mmBase, -(player.pos.x - MM.x0) * MM.s + 60, -(player.pos.z - MM.z0) * MM.s + 60);
   const blink = Math.floor(G.t * 3) % 2;
   for (const k in ZONES) {
-    if (k === 'C' && W.props.gate.active) continue;
+    if ((k === 'C' && W.props.gate.active) || (k === 'D' && !G.act2)) continue;
     mmDot(ZONES[k].c[0], ZONES[k].c[1], G.cleared[k] ? '#50d8ff' : (blink ? '#ff3050' : '#a01830'), 6);
   }
   for (const h of HAUNTS) if (!G.cleared[h.key]) mmDot(h.pos.x, h.pos.z, blink ? '#7fffe0' : '#2a8a78', 5);
@@ -436,6 +519,7 @@ addEventListener('keydown', (e) => {
   if (G.mode === 'encounter') {
     if (e.code === 'KeyQ') armFlare();
     if (e.code === 'KeyE') castGale();
+    if (e.code === 'KeyB') armBind();
     if (e.code === 'KeyA' || e.code === 'ArrowLeft') shiftCover(-1);
     if (e.code === 'KeyD' || e.code === 'ArrowRight') shiftCover(1);
     if (e.code === 'KeyR') manualReload();
@@ -490,7 +574,7 @@ function aimEnd(e, cancel) {
   const a = aims.get(e.pointerId); if (!a) return;
   aims.delete(e.pointerId);
   if (cancel || a.moved || !E || G.mode !== 'encounter') return;
-  if (E.flareArmed) castFlare(a.x0, a.y0); else shoot(a.x0, a.y0);
+  if (E.flareArmed) castFlare(a.x0, a.y0); else if (E.bindArmed) castBind(a.x0, a.y0); else shoot(a.x0, a.y0);
 }
 addEventListener('pointermove', (e) => {
   if (e.pointerId === stick.id) {
@@ -538,6 +622,7 @@ holdBtn('btnShield', () => { ctl.shield = true; }, () => { ctl.shield = false; }
 let flareTapDisarm = false;
 holdBtn('btnFlare', (e) => { flareTapDisarm = !!(E && E.flareArmed); if (!flareTapDisarm) armFlare(); flareDrag = e.pointerId; try { $('btnFlare').releasePointerCapture(e.pointerId); } catch (_) {} });
 holdBtn('btnGale', () => castGale());
+holdBtn('btnBind', () => armBind());
 holdBtn('btnL', () => shiftCover(-1));
 holdBtn('btnR', () => shiftCover(1));
 holdBtn('btnAct', () => interact());
@@ -555,7 +640,7 @@ function blocked(x, z, r, ignoreGate) {
     if (c === W.props.hedge.col && G.hedgeBurned) continue;
     if (x + r > c.x0 && x - r < c.x1 && z + r > c.z0 && z - r < c.z1) return true;
   }
-  return x < -115 || x > 115 || z < -105 || z > 90;
+  return x < -138 || x > 138 || z < -235 || z > 90;
 }
 function moveCircle(pos, dx, dz, r, ignoreGate) {
   if (blocked(pos.x, pos.z, r, ignoreGate)) { pos.x += dx; pos.z += dz; return; } // already overlapping: let it escape
@@ -601,6 +686,10 @@ function nearestInteract() {
   for (const n of npcs) { const d = n.pos.distanceTo(p); if (d < bd) { bd = d; best = { kind: 'npc', n, label: 'TALK' }; } }
   for (const ch of [W.props.chest, W.props.vaultChest]) if (!ch.opened) { const d = ch.pos.distanceTo(p); if (d < bd) { bd = d; best = { kind: 'chest', ch, label: 'OPEN' }; } }
   for (const h of HAUNTS) if (!G.cleared[h.key] && h.pos.distanceTo(p) < 3.2) best = { kind: 'haunt', h, label: 'FIGHT' };
+  if (G.act2) {
+    if (Math.abs(p.x) < 2.5 && Math.abs(p.z + 70.4) < 1.8) best = { kind: 'door', to: V3(0, 0, -89), face: 'up', label: 'ENTER' };
+    if (Math.abs(p.x) < 2.5 && Math.abs(p.z + 88.2) < 1.8) best = { kind: 'door', to: V3(0, 0, -69.4), face: 'down', label: 'ENTER' };
+  }
   W.props.candles.forEach((c, i) => { if (!c.snuffed && c.pos.distanceTo(p) < 2.6) best = { kind: 'candle', i, label: 'SNUFF' }; });
   if (W.props.vaultGate.active && Math.abs(p.x - 95) < 2.5 && Math.abs(p.z + 72) < 4.5) best = { kind: 'vault', label: 'LOOK' };
   if (W.props.gate.active && Math.abs(p.z + 33) < 2.5 && Math.abs(p.x) < 9) best = { kind: 'gate', label: 'LOOK' };
@@ -611,7 +700,7 @@ let curInteract = null;
 function interact() {
   if (G.mode !== 'explore' || !curInteract) return;
   const c = curInteract;
-  if (c.kind === 'npc') startDialog(c.n.lines);
+  if (c.kind === 'npc') startDialog(G.act2 && c.n.act2Lines ? c.n.act2Lines : typeof c.n.lines === 'function' ? c.n.lines() : c.n.lines);
   else if (c.kind === 'gate') startDialog(['A blood ward hums across Main Street, warm as a heartbeat.', 'Two anchors feed it: one west down ROOK STREET, one east in the NIGHT MARKET.']);
   else if (c.kind === 'hedge') startDialog(['Thorns, black and wet, choke the alley. They twitch when you get close.', 'Fire would clear them. Use the BURN button.']);
   else if (c.kind === 'chest') {
@@ -622,6 +711,7 @@ function interact() {
     else startDialog(['You found a HEART CHARM!', 'Max hearts +1, and you feel fully restored.']);
   }
   else if (c.kind === 'haunt') startEncounter(c.h.key);
+  else if (c.kind === 'door') doorTo(c.to, c.face);
   else if (c.kind === 'candle') { sfx.mist(); startEncounter('I' + (c.i + 1)); }
   else if (c.kind === 'vault') startDialog(['A blood seal bars the foundry vault.', `Three blood candles feed it. Snuffed: ${W.props.candles.filter(x => x.snuffed).length}/3.`]);
 }
@@ -675,14 +765,18 @@ function updateExplore(dt) {
     if (Math.floor(player.walk * 2) !== before) sfx.step();
   } else player.walk = 0;
   // pickups
+  if (rosary.core.visible && rosary.pos.distanceTo(player.pos) < 1.1) {
+    rosary.s.visible = rosary.core.visible = false; if (G.quest.rosary < 2) G.quest.rosary = 2;
+    sfx.pickup(); banner('FOUND', "Sister Agnes's rosary", 2.2, 'gold'); hint('Bring it to Sister Agnes in the Fish Market.', 3); setObjective();
+  }
   for (const t of tonics) if (!t.taken && t.pos.distanceTo(player.pos) < 1.0) {
     t.taken = true; t.s.visible = t.core.visible = false; G.hearts = Math.min(G.maxHearts, G.hearts + (knows('ledger') ? 8 : 4)); drawHearts(); sfx.pickup();
     burst(V3(t.pos.x, 0.8, t.pos.z), 0xff5070, 24, 2.5, 3); floatText(V3(t.pos.x, 1.6, t.pos.z), 'TONIC +2♥', 'heal');
   }
   // hauntings: a nudge that this one is optional
   for (const h of HAUNTS) if (!h.warned && !G.cleared[h.key] && h.pos.distanceTo(player.pos) < 6) { h.warned = true; hint('A haunting lingers here. Tap FIGHT to face it, or just walk on.', 4); }
-  // sealed trap: Tanner's Yard
-  if (!G.cleared.Y && player.pos.x < -82.6 && player.pos.z > 57 && player.pos.z < 63) { sealTrap(); return; }
+  // sealed traps
+  for (const k in SEALS) if (!G.cleared[k] && SEALS[k].test(player.pos)) { sealTrap(k); return; }
   G.trailT = (G.trailT || 0) + dt;
   if (G.trailT > 0.4) { G.trailT = 0; G.trail.push(player.pos.clone()); if (G.trail.length > 6) G.trail.shift(); }
   updateRegion();
@@ -690,6 +784,7 @@ function updateExplore(dt) {
   for (const k in ZONES) {
     if (G.cleared[k]) continue;
     if (k === 'C' && W.props.gate.active) continue;
+    if (k === 'D' && !G.act2) continue;
     const r = ZONES[k].rect, p = player.pos;
     if (p.x > r[0] && p.x < r[1] && p.z > r[2] && p.z < r[3]) { startEncounter(k); return; }
   }
@@ -699,19 +794,30 @@ function updateExplore(dt) {
   $('btnBurn').style.display = (!G.hedgeBurned && W.props.hedge.pos.distanceTo(player.pos) < 3.2) ? 'flex' : 'none';
   G.will = Math.min(G.maxWill, G.will + dt * 10);
 }
-function sealTrap() {
+const SEALS = {
+  Y: { name: "TANNER'S YARD", walls: ['tanner'], test: (p) => p.x < -82.6 && p.z > 57 && p.z < 63 },
+  BR: { name: 'THE IRON BRIDGE', walls: ['bridgeS'], test: (p) => G.act2 && Math.abs(p.x) < 4 && p.z < -110.5 && p.z > -122 },
+  W9: { name: 'WAREHOUSE 9', walls: ['w9'], test: (p) => G.act2 && p.z < -187.2 && p.x > 20 && p.x < 32 },
+};
+function sealTrap(key) {
   G.mode = 'sealing';
-  const s = W.props.seals.tanner; s.col.off = false; s.group.visible = true;
-  sfx.ambush(); banner('SEALED IN!', "TANNER'S YARD", 1.6, 'red');
+  sfx.ambush(); banner('SEALED IN!', SEALS[key].name, 1.6, 'red');
   $('stick').style.display = 'none'; stick.id = null; stick.x = stick.y = 0;
-  let k = 0; const iv = setInterval(() => { k++; s.group.scale.y = Math.min(1, k / 10); burst(V3(-82, rand(0.2, 2.5), rand(58, 62)), 0x8a1020, 4, 2, 2, 4, 0.6); if (k >= 12) clearInterval(iv); }, 40);
-  setTimeout(() => startEncounter('Y'), 1300);
+  for (const wn of SEALS[key].walls) {
+    const s = W.props.seals[wn]; s.col.off = false; s.group.visible = true;
+    let k = 0; const iv = setInterval(() => { k++; s.group.scale.y = Math.min(1, k / 10); burst(V3(rand(s.col.x0, s.col.x1), rand(0.2, 2.5), rand(s.col.z0, s.col.z1)), 0x8a1020, 4, 2, 2, 4, 0.6); if (k >= 12) clearInterval(iv); }, 40);
+  }
+  setTimeout(() => startEncounter(key), 1300);
 }
 function unseal(s) {
   let k = 10; sfx.burn();
   const iv = setInterval(() => { k--; s.group.scale.y = Math.max(0.01, k / 10); burst(V3((s.col.x0 + s.col.x1) / 2, rand(0.2, 2.5), rand(s.col.z0, s.col.z1)), 0xff8a30, 5, 2, 3, -1, 0.7); if (k <= 0) { clearInterval(iv); s.group.visible = false; s.col.off = true; } }, 60);
 }
 const REGIONS = [
+  { name: 'BELL STREET', sub: 'Behind St. Varna', r: [-9, 9, -108, -86] }, { name: 'THE IRON BRIDGE', sub: 'Over the black river', r: [-4.5, 4.5, -124.5, -107.5] },
+  { name: 'FISH MARKET', sub: 'Nothing here is fresh', r: [-40, -14, -164, -134] }, { name: 'WAREHOUSE ROW', sub: 'Mind the drains', r: [19.5, 23.5, -186, -134] },
+  { name: 'WAREHOUSE 9', sub: '', r: [20, 50, -212, -186] }, { name: 'PIER LANE', sub: '', r: [-4, 4, -168, -134] }, { name: 'THE BLACK PIER', sub: 'The black barge waits', r: [-14, 14, -207, -168] },
+  { name: 'WHARF ROAD', sub: 'Act II · The Wharf', r: [-140, 140, -134.5, -123.5] },
   { name: 'THE NARROWS', sub: 'A long way round', r: [-41, -36, 9, 58] }, { name: 'THE NARROWS', sub: 'A long way round', r: [-83, -36, 57, 63] },
   { name: "TANNER'S YARD", sub: 'Something stinks of old blood', r: [-105, -83, 27, 75] },
   { name: 'CANAL WALK', sub: 'Black water, no reflections', r: [46, 51, -75, -9] }, { name: 'CANAL WALK', sub: 'Black water, no reflections', r: [46, 64, -75, -69] },
@@ -917,7 +1023,30 @@ function armFlare() {
   if (!E || G.mode !== 'encounter') return;
   if (G.will < flareCost()) { hint('Not enough will for FLARE', 1.2); return; }
   E.flareArmed = !E.flareArmed; $('btnFlare').classList.toggle('armed', E.flareArmed);
+  if (E.flareArmed && E.bindArmed) { E.bindArmed = false; $('btnBind').classList.remove('armed'); }
   if (E.flareArmed) hint('FLARE ready — tap a target (or drag from the button)', 2);
+}
+function armBind() {
+  if (!E || G.mode !== 'encounter' || !G.hasBind) return;
+  if (G.will < bindCost()) { hint('Not enough will for BIND', 1.2); return; }
+  E.bindArmed = !E.bindArmed; $('btnBind').classList.toggle('armed', E.bindArmed);
+  if (E.bindArmed) { E.flareArmed = false; $('btnFlare').classList.remove('armed'); hint('BIND ready — tap an enemy to chain it', 2); }
+}
+function castBind(x, y) {
+  if (!E || !E.bindArmed || E.shift || E.rail) return;
+  if (E.ducked) { hint('Pop up to BIND', 1.2); return; }
+  let h = pickAt(x, y);
+  if (!(h && h.object.userData.enemy)) {
+    for (let i = 0; i < 12 && !(h && h.object.userData.enemy); i++) { const a = i / 12 * Math.PI * 2, r = i < 6 ? 18 : 34; const h2 = pickAt(x + Math.cos(a) * r, y + Math.sin(a) * r); if (h2 && h2.object.userData.enemy) h = h2; }
+  }
+  if (!(h && h.object.userData.enemy)) { hint('BIND needs an enemy', 1); return; }
+  const e = h.object.userData.enemy;
+  E.bindArmed = false; $('btnBind').classList.remove('armed');
+  G.will -= bindCost(); sfx.block(); sfx.shieldUp();
+  e.bound = e.type === 'boss' ? 1.6 : 4 * (1 + rk('chains'));
+  if (e.state === 'windup') e.state = e.type === 'ghoul' ? 'approach' : e.type === 'vampire' ? 'idle' : e.type === 'boss' ? 'choose' : 'walk';
+  burst(h.point, 0x6ff7ff, 26, 3, 2, 2, 0.7); floatText(h.point, 'BOUND', 'shield');
+  hud.hand.classList.remove('cast'); void hud.hand.offsetWidth; hud.hand.classList.add('cast');
 }
 const fireballs = [];
 function castFlare(x, y) {
@@ -988,13 +1117,16 @@ const STATS = {
   vampire: { hp: 4, speed: 0, head: 0.33, score: 250 },
   wraith: { hp: 4, speed: 1.5, head: 0.3, score: 200, melee: 1, windup: 0.7 },
   boss: { hp: 70, speed: 0, head: 0.3, score: 5000 },
+  drowned: { hp: 5, speed: 0.95, head: 0.34, score: 150, melee: 2, windup: 1.0 },
 };
-function spawnEnemy(type, a, b) {
+function spawnEnemy(type, a, b, opts = {}) {
   const st = STATS[type];
   G.seen[type] = true;
-  const e = { type, hp: st.hp, maxHp: st.hp, st, mesh: makeSprite(KIT[type]), pos: V3(), state: 'walk', t: 0, anim: Math.random() * 3,
+  const hp0 = opts.hp || st.hp;
+  const e = { type, hp: hp0, maxHp: hp0, st, mesh: makeSprite(opts.kit || KIT[type]), tint: new THREE.Color(1, 1, 1), bound: 0, rise: 0, pos: V3(), state: 'walk', t: 0, anim: Math.random() * 3,
     dead: false, flash: 0, stun: 0, knock: null, cool: rand(0.3, 1.2), hideT: 0, wp: null, perch: null, opacity: 1, jumpY: 0 };
   e.mesh.userData.enemy = e;
+  if (type === 'drowned') { e.tint.setRGB(0.55, 0.82, 1.05); e.rise = 1.1; sfx.groan(); }
   if (type === 'vampire') {
     const ps = stage().perches; const pi = a % ps.length;
     e.perchI = pi; e.perch = ps[pi]; e.pos.set(e.perch[0], e.perch[1], e.perch[2]);
@@ -1065,11 +1197,12 @@ function damageEnemy(e, kind, fy, point) {
   if (e.type === 'boss' && e.opacity < 0.5) return;
   let dmg = 1, head = false;
   if (kind === 'bullet') {
-    let headZone = e.st.head + (E && E.recallT > 0 ? 0.12 : 0) + (e.type === 'boss' && knows('parish') ? 0.12 : 0);
+    let headZone = e.st.head + (E && E.recallT > 0 ? 0.12 : 0) + (e.type === 'boss' && knows(bossLore(e)) ? 0.12 : 0);
     head = fy < headZone;
     dmg = (1 + 0.5 * rk('silver')) * (head ? (rk('deadeye') ? 3 : 2) : 1);
     if (head && e.type === 'zombie' && knows('coroner')) dmg += 1;
     if (e.type === 'wraith') dmg *= 0.5;
+    if (e.bound > 0 && rk('shackle')) dmg *= 2;
     if (rk('hollow') && e.state === 'windup' && e.type !== 'boss') { e.state = e.type === 'vampire' ? 'idle' : e.type === 'ghoul' ? 'approach' : 'walk'; e.t = 0; e.cool = 1.2; floatText(point.clone().setY(point.y + 0.4), 'STAGGER', 'warn'); }
   }
   else if (kind === 'fire') dmg = (e.type === 'vampire' ? 12 : e.type === 'boss' ? 6 : 4) + 2 * rk('wildfire');
@@ -1077,9 +1210,10 @@ function damageEnemy(e, kind, fy, point) {
   else if (kind === 'reflect') dmg = e.type === 'boss' ? 4 : 6;
   else if (kind === 'mirror') dmg = e.type === 'boss' ? 2 : 3;
   else if (kind === 'thorns') dmg = 2;
-  else if (kind === 'lance') dmg = knows('parish') ? 18 : 12;
+  else if (kind === 'lance') dmg = knows(bossLore(e)) ? 18 : 12;
   if (e.type === 'ghoul' && knows('ghoulguide')) dmg *= 1.5;
   if (e.type === 'vampire' && knows('redletter')) dmg *= 1.5;
+  if (e.type === 'drowned' && knows('manifest')) dmg *= 1.5;
   dmg *= 1 + RPG.TIERS[RPG.tierOf(G, e.type)].bonus;
   e.hp -= dmg; e.flash = 0.12;
   if (E) { E.combo++; if (head) E.heads++; }
@@ -1116,18 +1250,35 @@ function updateEnemy(e, dt) {
     return;
   }
   e.t += dt; e.anim += dt;
-  if (e.flash > 0) { e.flash -= dt; m.material.color.setScalar(4); } else m.material.color.setScalar(1);
+  if (e.flash > 0) { e.flash -= dt; m.material.color.setScalar(4); } else m.material.color.copy(e.tint);
   if (e.hurtT > 0) e.hurtT -= dt;
+  const face = () => m.rotation.set(0, Math.atan2(camera.position.x - e.pos.x, camera.position.z - e.pos.z), 0);
+  if (e.bound > 0) { // chained by BIND
+    e.bound -= dt; if (e.flash <= 0) m.material.color.setRGB(0.6, 1.5, 1.8);
+    if (Math.random() < 0.35) burst(m.position.clone().setY(e.pos.y + rand(0.3, 1.8)), 0x6ff7ff, 1, 0.6, 0.3, 0, 0.4);
+    setFrame(m, 4, false); m.position.set(e.pos.x, e.pos.y + (e.jumpY || 0) + 0.04, e.pos.z); face();
+    if (e.type === 'boss' || e.type === 'vampire') m.visible = true;
+    return;
+  }
+  if (e.rise > 0) { // climbing out of the river
+    e.rise -= dt; setFrame(m, 2, false); m.position.set(e.pos.x, -Math.max(0, e.rise) * 1.9, e.pos.z); face();
+    if (Math.random() < 0.3) burst(V3(e.pos.x, 0.1, e.pos.z), 0x5080a0, 2, 1.5, 2, 6, 0.5);
+    return;
+  }
   const me = coverPos();
   const st = e.st;
   let frame = Math.floor(e.anim * (e.type === 'ghoul' ? 9 : 3)) % 2;
   if (e.knock) { const k = e.knock.clone().multiplyScalar(dt * 5); moveCircle(e.pos, k.x, k.z, 0.32, true); e.knock.multiplyScalar(1 - dt * 5); if (e.knock.length() < 0.1) e.knock = null; }
-  if (e.type === 'zombie' || e.type === 'wraith' || (e.type === 'ghoul' && (e.state === 'approach' || e.state === 'windup' || e.state === 'strike' || e.state === 'stun'))) {
+  if (e.type === 'zombie' || e.type === 'drowned' || e.type === 'wraith' || (e.type === 'ghoul' && (e.state === 'approach' || e.state === 'windup' || e.state === 'strike' || e.state === 'stun'))) {
     if (e.state === 'stun') { e.stun -= dt; frame = 4; if (e.stun <= 0) e.state = e.type === 'ghoul' ? 'approach' : 'walk'; }
     else if (e.state === 'walk' || e.state === 'approach') {
       const spot = meleeSpot(e);
       const L = stepToward(e, spot, st.speed * (e.type === 'ghoul' ? 1 : 1), dt);
       if (e.type === 'zombie' && Math.random() < dt * 0.15) sfx.groan();
+      if (e.type === 'drowned' && e.pos.distanceTo(me) > 5.5) {
+        e.spitCD = (e.spitCD ?? rand(1.5, 3.5)) - dt;
+        if (e.spitCD <= 0) { e.spitCD = rand(4, 6.5); fireBolt(e, m.position.clone().add(V3(0, 1.5, 0)), { color: 0x40e0c0, speed: 7 }); }
+      }
       if (L < 0.5 || e.pos.distanceTo(me) < reachDist() + 0.7) { e.cool -= dt; if (e.cool <= 0) { e.state = 'windup'; e.t = 0; onWindup(e); } frame = 0; }
     } else if (e.state === 'windup') {
       frame = 2; if (Math.floor(e.t * 10) % 2) m.material.color.setRGB(3, 0.6, 0.6);
@@ -1156,6 +1307,7 @@ function updateEnemy(e, dt) {
   m.position.set(e.pos.x, e.pos.y + e.jumpY + 0.04, e.pos.z);
   m.rotation.set(0, Math.atan2(camera.position.x - e.pos.x, camera.position.z - e.pos.z), 0);
   if (e.type !== 'wraith' && e.type !== 'vampire') m.material.opacity = 1;
+  m.visible = e.type === 'vampire' ? m.visible : true;
 }
 function offScreen(p) {
   camera.updateMatrixWorld();
@@ -1246,18 +1398,19 @@ function updateVampire(e, dt) {
 const boltTex = W.glowTex;
 function fireBolt(owner, from, opts = {}) {
   const big = !!opts.lance;
-  const s = new THREE.Sprite(glowMat(big ? 0xff1030 : 0xff2a40, 1)); s.scale.setScalar(big ? 2.2 : 0.9);
+  const s = new THREE.Sprite(glowMat(opts.color || (big ? 0xff1030 : 0xff2a40), 1)); s.scale.setScalar(big ? 2.2 : opts.small ? 0.6 : 0.9);
   s.position.copy(from); scene.add(s);
   const core = new THREE.Sprite(glowMat(0xffd0d8, 1)); core.scale.setScalar(big ? 0.8 : 0.3); s.add(core); core.scale.set(big ? 0.4 : 0.35, big ? 0.4 : 0.35, 1);
   const hit = new THREE.Mesh(new THREE.SphereGeometry(big ? 0.9 : 0.45, 6, 4), new THREE.MeshBasicMaterial({ visible: false }));
   hit.position.copy(from); scene.add(hit);
   const target = eyePos().add(V3(rand(-0.25, 0.25), rand(-0.2, 0.1), rand(-0.25, 0.25)));
   if (E && E.ducked) target.y = E.popY;
+  if (opts.spread) target.addScaledVector(V3().setFromMatrixColumn(camera.matrixWorld, 0), opts.spread);
   const speed = opts.speed || (big ? 6.5 : 8.5);
   const b = { s, hit, owner, pos: from.clone(), vel: target.clone().sub(from).normalize().multiplyScalar(speed), lance: big, hp: big ? 3 : 1,
     reflected: false, life: 6, dmg: big ? 4 : 1, warned: false };
   hit.userData.bolt = b;
-  bolts.push(b); sfx.bolt();
+  bolts.push(b); if (!opts.quiet) sfx.bolt();
   return b;
 }
 function destroyBolt(b, pop) {
@@ -1291,7 +1444,7 @@ function updateBolts(dt) {
       const lateral = to.length();
       if (lateral > 1.6) { continue; } // flew past (player shifted)
       if (E.shieldOn) {
-        if (G.t - E.shieldT < parryWindow(b.lance)) { // parry!
+        if (G.t - E.shieldT < parryWindow(b.lance, b.owner)) { // parry!
           b.reflected = true; b.vel.multiplyScalar(-2.2); b.s.material.color.setHex(0x60e8ff); E.parries++;
           sfx.parry(); shieldFlash(true); banner('PARRY!', '', 0.7, 'cyan'); G.will = Math.min(G.maxWill, G.will + 10);
           if (rk('bloodprice')) { G.hearts = Math.min(G.maxHearts, G.hearts + 1); drawHearts(); }
@@ -1339,22 +1492,32 @@ function hitAnchor(a, dmg, p) {
 }
 
 // ----- boss: Mother Sanguine
+const BOSSES = {
+  sanguine: { name: 'MOTHER SANGUINE', sub: 'Matriarch of the Vesper Court', rage: ['SHE IS FURIOUS', 'Parry the CRIMSON LANCE'], lance: 'CRIMSON LANCE', hp: 70, kit: 'boss',
+    pts: [[-14, -62], [14, -62], [-12, -44], [12, -44]], summon1: ['zombie', 'zombie'], summon2: ['wraith', 'ghoul', 'ghoul'] },
+  count: { name: 'COUNT VESPER', sub: 'Envoy of the Vesper Court', rage: ['THE COUNT UNMASKS', 'Parry the NIGHT SPEAR'], lance: 'NIGHT SPEAR', hp: 95, kit: 'count', bats: true,
+    pts: [[-10, -198], [10, -198], [-9, -186], [9, -186]], summon1: ['drowned', 'drowned'], summon2: ['drowned', 'ghoul', 'wraith'] },
+};
 function spawnBoss() {
-  const e = spawnEnemy('boss', 0, 0);
+  const cfg = BOSSES[E.def.bossKey || 'sanguine'];
+  const e = spawnEnemy('boss', 0, 0, { kit: KIT[cfg.kit], hp: cfg.hp });
+  e.cfg = cfg; if (cfg.kit === 'count') { G.seen.count = true; e.tint.setRGB(0.85, 0.72, 1.15); }
   const ps = stage().perches; e.perchI = 0; e.perch = ps[0]; e.pos.set(...ps[0]);
   e.state = 'appear'; e.opacity = 0; e.t = 0; e.phase = 1; e.pattern = 0;
   E.boss = e;
-  $('bossName').textContent = 'MOTHER SANGUINE'; $('bossBar').classList.add('show'); updateBossBar(e);
-  banner('MOTHER SANGUINE', 'Matriarch of the Red Court', 2.5, 'red');
+  $('bossName').textContent = cfg.name; $('bossBar').classList.add('show'); updateBossBar(e);
+  banner(cfg.name, cfg.sub, 2.5, 'red');
 }
 function updateBossBar(e) { $('bossFill').style.width = Math.max(0, e.hp / e.maxHp * 100) + '%'; }
 function updateBoss(e, dt) {
   const m = e.mesh; let frame = Math.floor(e.anim * 2) % 2;
-  if (e.phase === 1 && e.hp < e.maxHp * 0.5) { e.phase = 2; banner('SHE IS FURIOUS', 'Parry the CRIMSON LANCE', 2.2, 'red'); }
+  const cfg = e.cfg || BOSSES.sanguine;
+  if (e.phase === 1 && e.hp < e.maxHp * 0.5) { e.phase = 2; banner(cfg.rage[0], cfg.rage[1], 2.2, 'red'); }
   const alive = enemies.filter(x => !x.dead && x !== e).length;
   switch (e.state) {
     case 'appear': e.opacity = Math.min(1, e.t / 0.6); if (e.t > 0.7) { e.state = 'choose'; e.t = 0; } break;
     case 'choose': {
+      e.fired = false;
       const r = Math.random();
       if (alive < 2 && r < 0.3) e.state = 'summon';
       else if (e.phase === 2 && r < 0.6) e.state = 'lance';
@@ -1362,18 +1525,26 @@ function updateBoss(e, dt) {
       e.t = 0; e.shots = 0; break;
     }
     case 'volley': frame = 2;
+      if (cfg.bats) { // a fan of bats
+        if (e.t > 0.9 && !e.fired) {
+          e.fired = true; frame = 3; sfx.shriek();
+          const n = e.phase === 2 ? 7 : 5, sp = knows('invitation') ? 6.5 : 9.5;
+          for (let i = 0; i < n; i++) fireBolt(e, m.position.clone().add(V3(0, 2.4, 0)), { color: 0xa050ff, small: true, quiet: i > 0, speed: sp, spread: (i - (n - 1) / 2) * 0.55 });
+        }
+        if (e.t > 2.2) { e.fired = false; e.state = Math.random() < 0.6 ? 'vanish' : 'choose'; e.t = 0; }
+        break;
+      }
       if (e.t > 0.9 + e.shots * 0.28 && e.shots < (e.phase === 2 ? 5 : 3)) { frame = 3; fireBolt(e, m.position.clone().add(V3(rand(-0.6, 0.6), 2.6, 0))); e.shots++; }
       if (e.t > 2.4) { e.state = Math.random() < 0.6 ? 'vanish' : 'choose'; e.t = 0; } break;
     case 'summon': frame = 2;
       if (e.t > 1.2 && !e.summoned) {
         e.summoned = true; sfx.ambush();
-        const pts = [[-14, -62], [14, -62], [-12, -44], [12, -44]];
-        const n = e.phase === 2 ? 3 : 2;
-        for (let i = 0; i < n; i++) { const p = pts[(Math.random() * 4) | 0]; const t = e.phase === 2 ? (i === 0 ? 'wraith' : 'ghoul') : 'zombie'; spawnEnemy(t, p[0] + rand(-1, 1), p[1] + rand(-1, 1)); }
+        const list = e.phase === 2 ? cfg.summon2 : cfg.summon1;
+        list.forEach((t) => { const p = cfg.pts[(Math.random() * cfg.pts.length) | 0]; spawnEnemy(t, p[0] + rand(-1, 1), p[1] + rand(-1, 1)); });
       }
       if (e.t > 2) { e.summoned = false; e.state = 'vanish'; e.t = 0; } break;
     case 'lance': frame = 3;
-      if (e.t < 1.7) { if (Math.random() < 0.6) burst(m.position.clone().add(V3(1.9, 1.9, 0.2)), 0xff2040, 2, 1, 0.5, -1, 0.5); if (e.t < dt * 1.5) hint('CRIMSON LANCE — raise SHIELD as it hits to PARRY', 2); }
+      if (e.t < 1.7) { if (Math.random() < 0.6) burst(m.position.clone().add(V3(1.9, 1.9, 0.2)), 0xff2040, 2, 1, 0.5, -1, 0.5); if (e.t < dt * 1.5) hint(cfg.lance + ' — raise SHIELD as it hits to PARRY', 2); }
       else if (!e.fired) { e.fired = true; fireBolt(e, m.position.clone().add(V3(0, 2.2, 0.3)), { lance: true }); }
       if (e.t > 2.6) { e.fired = false; e.state = 'vanish'; e.t = 0; } break;
     case 'stagger': frame = 4; e.stagger -= dt; if (e.stagger <= 0) { e.state = 'vanish'; e.t = 0; } break;
@@ -1548,7 +1719,7 @@ function endEncounter(won) {
   let pts = 0; pts += Math.max(0, 3000 - Math.round(time * 20)); pts += acc * 20; pts += E.parries * 250; pts += E.heads * 50; pts -= E.taken * 100; pts = Math.max(0, pts);
   const rank = pts > 4200 ? 'S' : pts > 3000 ? 'A' : pts > 1800 ? 'B' : 'C';
   G.score += pts; hud.score.textContent = String(G.score).padStart(7, '0');
-  $('resTitle').textContent = key === 'C' ? 'THE MATRIARCH FALLS' : E.def.name + ' CLEARED';
+  $('resTitle').textContent = key === 'C' ? 'THE MATRIARCH FALLS' : key === 'D' ? 'THE COUNT IS ASH' : E.def.name + ' CLEARED';
   $('resBody').innerHTML = `<div>Time <b>${time.toFixed(1)}s</b></div><div>Accuracy <b>${acc}%</b></div><div>Headshots <b>${E.heads}</b></div>
     <div>Parries <b>${E.parries}</b></div><div>Hearts lost <b>${(E.taken / 2).toFixed(1)}</b></div><div>Bonus <b>+${pts}</b></div>`;
   $('resRank').textContent = rank; $('resRank').className = 'rank r' + rank;
@@ -1556,7 +1727,7 @@ function endEncounter(won) {
   if (!G.hasGale && key !== 'C') { G.hasGale = true; extra = 'NEW SPELL: GALE — a force wave that hurls enemies back and swats projectiles. (Button: GALE)'; }
   if (G.cleared.A && G.cleared.B && W.props.gate.active && key !== 'C') extra += (extra ? '<br><br>' : '') + 'Both anchors are broken. The blood ward over Main Street is collapsing!';
   $('resExtra').innerHTML = extra;
-  $('resBtn').textContent = key === 'C' ? 'FINISH' : 'CONTINUE';
+  $('resBtn').textContent = key === 'D' ? 'FINISH' : 'CONTINUE';
   setTimeout(() => { G.mode = 'results'; hideThreats(); $('results').classList.add('show'); }, 600);
   if (ZONES[key]) { ZONES[key].sig.material.map = SIG_BLUE; ZONES[key].pillar.material.color.setHex(0x40c0ff); ZONES[key].pillar.material.opacity = 0.15; }
   if (E.def.small) { G.hearts = G.maxHearts; drawHearts(); gainXp(40); }
@@ -1564,7 +1735,9 @@ function endEncounter(won) {
 // what changes in the world once you're back on your feet after an event
 function afterEvent(key) {
   const def = ENC[key];
-  if (key === 'Y') { unseal(W.props.seals.tanner); hint("The thorns wither. Tanner's Yard is yours.", 3); }
+  if (SEALS[key]) { for (const wn of SEALS[key].walls) unseal(W.props.seals[wn]); hint('The thorns wither. The way is open.', 3); }
+  if (key === 'W9') { rosary.s.visible = rosary.core.visible = true; hint('Something glints at the back of the warehouse…', 3); }
+  if (key === 'C') startActTwo();
   if (key === 'H1' || key === 'H2') { const h = HAUNTS.find(x => x.key === key); h.sig.material.map = SIG_BLUE; h.pillar.visible = false; hint('The haunting is laid to rest. Hearts restored.', 3); }
   if (def.candle !== undefined) {
     const c = W.props.candles[def.candle]; c.snuffed = true; c.flame.visible = false;
@@ -1575,6 +1748,31 @@ function afterEvent(key) {
     else openVault();
   }
 }
+function startActTwo() {
+  if (G.act2) return;
+  G.act2 = true; G.hasBind = true;
+  moveNpc(npcs[0], 4.5, -66);
+  ZONES.D.sig.visible = ZONES.D.pillar.visible = true;
+  banner('ACT II', 'The Wharf', 3, 'gold'); sfx.ward();
+  setTimeout(() => hint('You tore the Matriarch\'s chains out of the air. New spell: BIND. Tap it, then tap an enemy to chain it in place.', 6), 3200);
+  setObjective();
+}
+function doorTo(pos, face) {
+  G.mode = 'transition'; $('fade').classList.add('on'); sfx.step();
+  setTimeout(() => {
+    player.pos.copy(pos); player.facing = face;
+    const p = V3(), q = new THREE.Quaternion(); exploreCamTarget(p, q); camera.position.copy(p); camera.quaternion.copy(q);
+    G.trail.length = 0;
+    setTimeout(() => { $('fade').classList.remove('on'); G.mode = 'explore'; }, 120);
+  }, 420);
+}
+const rosary = (() => {
+  const p = V3(44, 0, -209.5);
+  const s = new THREE.Sprite(glowMat(0xffd04a, 0.9)); s.scale.set(1, 1, 1); s.position.copy(p).setY(0.6); scene.add(s);
+  const core = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.04, 6, 12), new THREE.MeshLambertMaterial({ color: 0x000000, emissive: 0xffd070 }));
+  core.position.copy(p).setY(0.6); scene.add(core); s.visible = core.visible = false;
+  return { pos: p, s, core };
+})();
 function openVault() {
   const g = W.props.vaultGate; sfx.ward();
   banner('THE FOUNDRY OPENS', 'All three candles are out', 2.6, 'gold');
@@ -1587,7 +1785,7 @@ function openVault() {
 tapBtn($('resBtn'), () => {
   $('results').classList.remove('show');
   const key = E.key;
-  if (key === 'C') { showVictory(); return; }
+  if (key === 'D') { showVictory(); return; }
   if (E.def.boon || E.def.anchor) G.pickQueue.unshift('VICTORY BOON');
   G.mode = 'pick';
   RPG.runPicks(rpgApi, returnToExplore);
@@ -1671,7 +1869,7 @@ tapBtn($('btnAgain'), () => location.reload());
 function ringItems() {
   const items = [{ id: 'grimoire', icon: 'page', label: 'GRIMOIRE' }];
   if (G.mode === 'explore') items.push({ id: 'map', icon: 'key', label: 'MAP' });
-  if (G.mode === 'encounter' && E) items.push(E.key === 'Y' ? { id: 'restart', icon: 'shield', label: 'RESTART FIGHT' } : { id: 'retreat', icon: 'gale', label: 'RETREAT' });
+  if (G.mode === 'encounter' && E) items.push(SEALS[E.key] ? { id: 'restart', icon: 'shield', label: 'RESTART FIGHT' } : { id: 'retreat', icon: 'gale', label: 'RETREAT' });
   items.push({ id: 'sound', icon: 'recall', label: isMuted() ? 'SOUND ON' : 'SOUND OFF' }, { id: 'help', icon: 'card', label: 'CONTROLS' });
   return items;
 }
@@ -1687,7 +1885,7 @@ function openRing() {
     el.innerHTML = `<img class="ico" src="assets/icons/${it.icon}.png"><span>${it.label}</span>`;
     tapBtn(el, () => ringPick(it.id)); box.appendChild(el);
   });
-  $('ringSub').textContent = G.mode === 'encounter' ? (E && E.key === 'Y' ? 'Sealed in. No way out but through.' : 'The fight waits.') : (curRegion || 'OLD TOWN');
+  $('ringSub').textContent = G.mode === 'encounter' ? (E && SEALS[E.key] ? 'Sealed in. No way out but through.' : 'The fight waits.') : (curRegion || 'OLD TOWN');
   $('ring').classList.add('show'); sfx.click();
 }
 function closeRing() {
@@ -1707,18 +1905,20 @@ function ringPick(id) {
   if (id === 'retreat') { closeRing(); retreat(); return; }
 }
 function drawBigMap() {
-  const c = $('bigMap'), g = c.getContext('2d'), sc = c.width / mmBase.width;
+  const c = $('bigMap'); c.height = 440; c.width = Math.round(440 * mmBase.width / mmBase.height);
+  const g = c.getContext('2d'), sc = c.width / mmBase.width;
   g.imageSmoothingEnabled = false;
   g.fillStyle = '#100c1e'; g.fillRect(0, 0, c.width, c.height); g.drawImage(mmBase, 0, 0, c.width, mmBase.height * sc);
   const P = (x, z) => [(x - MM.x0) * MM.s * sc, (z - MM.z0) * MM.s * sc];
   const dot = (x, z, col, r = 4) => { const [a, b] = P(x, z); g.fillStyle = col; g.fillRect(a - r, b - r, r * 2, r * 2); };
-  for (const k in ZONES) if (!(k === 'C' && W.props.gate.active)) dot(ZONES[k].c[0], ZONES[k].c[1], G.cleared[k] ? '#50d8ff' : '#ff3050', 5);
+  for (const k in ZONES) if (!(k === 'C' && W.props.gate.active) && !(k === 'D' && !G.act2)) dot(ZONES[k].c[0], ZONES[k].c[1], G.cleared[k] ? '#50d8ff' : '#ff3050', 5);
   for (const h of HAUNTS) dot(h.pos.x, h.pos.z, G.cleared[h.key] ? '#50d8ff' : '#7fffe0', 4);
   for (const cd of W.props.candles) dot(cd.pos.x, cd.pos.z, cd.snuffed ? '#50505a' : '#ff2040', 3);
   for (const p of pageProps) if (!p.taken) dot(p.pos.x, p.pos.z, '#ffe8a0', 3);
+  if (rosary.core.visible) dot(rosary.pos.x, rosary.pos.z, '#ffd04a', 3);
   dot(player.pos.x, player.pos.z, '#ffffff', 5);
   g.font = 'bold 11px monospace'; g.fillStyle = '#d8cfff';
-  for (const [t, x, z] of [['ROOK ST', -40, -1], ['NIGHT MKT', 30, -1], ['MAIN ST', -6, 22], ['PLAZA', -12, -56], ['NARROWS', -50, 40], ["TANNER'S", -102, 52], ['CANAL', 54, -30], ['IRONWORKS', 70, -72]]) { const [a, b] = P(x, z); g.fillText(t, a, b); }
+  for (const [t, x, z] of [['ROOK ST', -40, -1], ['NIGHT MKT', 30, -1], ['MAIN ST', -6, 22], ['PLAZA', -12, -56], ['NARROWS', -50, 40], ["TANNER'S", -102, 52], ['CANAL', 54, -30], ['IRONWORKS', 70, -72], ['BELL ST', -8, -97], ['RIVER', -60, -115], ['WHARF RD', -100, -128], ['FISH MKT', -38, -150], ['WH. 9', 26, -200], ['PIER', -10, -190]]) { const [a, b] = P(x, z); g.fillText(t, a, b); }
 }
 // fall back out of a fight you aren't trapped in
 function retreat() {
@@ -1782,6 +1982,8 @@ function step(dt) {
   hud.willFill.style.width = (G.will / G.maxWill * 100) + '%';
   $('willBar').classList.toggle('low', G.will < 25);
   $('btnGale').style.display = G.hasGale ? 'flex' : 'none';
+  $('btnBind').style.display = G.hasBind ? 'flex' : 'none';
+  $('btnBind').classList.toggle('dim', G.will < bindCost());
   $('btnFlare').classList.toggle('dim', G.will < flareCost());
   $('btnGale').classList.toggle('dim', G.will < 25);
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('bannerWrap').className = ''; }
@@ -1813,4 +2015,4 @@ tapBtn($('title'), () => {
   animateCam(p, q, 1.6, () => { G.mode = 'explore'; banner('BURNT OUT', 'in Old Town · 11:47 PM', 2.6, 'gold'); setTimeout(() => { if (G.mode === 'explore') hint('Drag anywhere to walk. Talk to Detective Marrow.', 5); }, 1500); });
 });
 // for automated testing
-window.__game = { openRing, closeRing, ringPick, retreat, pullStragglers, get paused() { return paused; }, RPG, rpgApi, gainXp, pageProps, endEncounter, pickAt, render: () => renderer.render(scene, camera), interact, retryEncounter, ANCHORS, hurtPlayer, G, player, startEncounter, enemies, ENC, step, camera, renderer, scene, get E() { return E; }, shoot, castFlare, armFlare, ctl, spawnEnemy, fireBolt, dropWard, W };
+window.__game = { startActTwo, doorTo, armBind, castBind, KIT,  openRing, closeRing, ringPick, retreat, pullStragglers, get paused() { return paused; }, RPG, rpgApi, gainXp, pageProps, endEncounter, pickAt, render: () => renderer.render(scene, camera), interact, retryEncounter, ANCHORS, hurtPlayer, G, player, startEncounter, enemies, ENC, step, camera, renderer, scene, get E() { return E; }, shoot, castFlare, armFlare, ctl, spawnEnemy, fireBolt, dropWard, W };

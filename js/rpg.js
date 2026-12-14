@@ -1,7 +1,7 @@
 // RPG layer: levels, boons (pick 1 of 3), lore pages to study, bestiary knowledge,
 // plus the Grimoire and boon-picker screens.
 
-export const XP_FOR = { zombie: 10, ghoul: 15, vampire: 25, wraith: 20, anchor: 60, boss: 0 };
+export const XP_FOR = { zombie: 10, ghoul: 15, vampire: 25, wraith: 20, drowned: 15, anchor: 60, boss: 0 };
 export const LEVELS = [0, 80, 200, 360, 560, 800, 1080, 1400, 1800];
 
 export const PATHS = {
@@ -28,6 +28,8 @@ export const BOONS = {
   harvest: { path: 'magic', name: 'Soul Harvest', max: 2, desc: ['Each kill restores 5 Will.', 'Each kill restores 10 Will.'] },
   bloodprice: { path: 'magic', name: 'Blood Price', max: 1, desc: ['Every parry heals half a heart.'] },
   scholar: { path: 'magic', name: 'Scholar', max: 1, desc: ['+1 RECALL charge per fight. (RECALL comes from studying lore pages.)'], needsStudy: true },
+  chains: { path: 'magic', name: 'Iron Chains', max: 1, desc: ['BIND holds enemies twice as long.'], needsBind: true },
+  shackle: { path: 'gun', name: 'Shackle Shot', max: 1, desc: ['Bullets deal double damage to bound enemies.'], needsBind: true },
 };
 
 export const PAGES = [
@@ -55,6 +57,15 @@ export const PAGES = [
   { id: 'foundry', pos: [102.6, -69.6], title: 'Foundry Sigil Plate',
     text: ['Stamped into iron: a ring of names, every one a smith who stayed late and remembered too much.', 'Run your thumb along it and you can hold a thought steady while the world races past.'],
     effect: '+1 RECALL charge per fight.' },
+  { id: 'bellrope', pos: [-7.6, -100], title: 'A Bell Rope, Knotted With Notes',
+    text: ['Someone tied a prayer into every knot of this rope, one for each night the bells rang without a ringer.', 'The last knot reads: hold them still and they cannot hurt you. Hold them gently and it costs you less.'],
+    effect: 'BIND costs 10 less Will.' },
+  { id: 'manifest', pos: [30, -129.6], title: 'Barge Manifest, Waterlogged',
+    text: ['Cargo: 12 crates soil (home), 40 sailors (drowned, kept wet), 1 Count (do not wake before the tide).', 'Note in the margin: the drowned are heavy with river. They break like wet bread if you hit them where it counts.'],
+    effect: '+50% damage to the drowned.' },
+  { id: 'invitation', pos: [0, -150], title: 'An Invitation, Black Card, Silver Ink',
+    text: ['The Vesper Court requests the pleasure of your city. Dress: formal. Blood: optional, but expected.', 'Count Vesper sends his bats ahead of him. They are slow to turn, and so, beneath the mask, is he.'],
+    effect: "Count Vesper's weak spot is larger, his bats are slower, and his Night Spear is easier to parry." },
 ];
 
 export const BESTIARY = {
@@ -62,7 +73,9 @@ export const BESTIARY = {
   ghoul: { name: 'Ghoul', lore: 'Scavengers that wear the dark like a coat. They leap from cover to cover and strike when you look away.', tips: ['They hide behind cars. Change cover to get an angle.', 'GALE throws them off you.'] },
   vampire: { name: 'Vesper Vampire', lore: 'Courtiers of the Mother. They perch on ledges and throw blood that burns.', tips: ['Shield just as the bolt lands to PARRY it back.', 'Fire does triple damage.'] },
   wraith: { name: 'Wraith', lore: 'Grief with a shape. Bullets pass through it like rain through smoke.', tips: ['Only magic hurts it — unless you know better.', 'Blocking with your shield wounds it.'] },
+  count: { name: 'Count Vesper', lore: 'Envoy of the Vesper Court, come up the river on a black barge to collect the city the Mother lost.', tips: ['His bats fly in a fan. Duck or shield.', 'His Night Spear goes through cover. Parry it or move.'] },
   anchor: { name: 'Blood Anchor', lore: 'An obelisk of clotted ritual that feeds the ward. It guards itself until its defenders fall.', tips: ['Exposed after the last wave.', 'FLARE hits it hard.'] },
+  drowned: { name: 'The Drowned', lore: 'Sailors the Count fed to the river, kept wet for his arrival. They climb out of the water and spit brine.', tips: ['They spit from range. Duck or shield it.', 'BIND holds them in place.'] },
   boss: { name: 'Mother Sanguine', lore: 'Matriarch of the Vesper Court, given this city for a single night. She means to keep it.', tips: ['Her Crimson Lance goes through cover. Parry it or move.', 'GALE staggers her mid-cast.'] },
 };
 export const TIERS = [{ kills: 0, name: 'Glimpsed', bonus: 0 }, { kills: 3, name: 'Studied', bonus: 0.2 }, { kills: 8, name: 'Mastered', bonus: 0.4 }];
@@ -78,7 +91,7 @@ export function nextLevelXp(G) { return LEVELS[G.level] ?? (LEVELS[LEVELS.length
 
 function rollChoices(G, n = 3) {
   const anyStudy = PAGES.some(p => studied(G, p.id));
-  const pool = Object.keys(BOONS).filter(id => rank(G, id) < BOONS[id].max && (!BOONS[id].needsStudy || anyStudy));
+  const pool = Object.keys(BOONS).filter(id => rank(G, id) < BOONS[id].max && (!BOONS[id].needsStudy || anyStudy) && (!BOONS[id].needsBind || G.hasBind));
   for (let i = pool.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [pool[i], pool[j]] = [pool[j], pool[i]]; }
   // prefer one from each path
   const out = [];
@@ -162,9 +175,9 @@ function renderGrimoire() {
       const b = BESTIARY[k];
       if (!G.seen[k]) { h += `<div class="beast unknown"><div class="bName">??? </div><div class="bLore">Not yet encountered.</div></div>`; continue; }
       const t = tierOf(G, k), kills = G.kills[k] || 0, nxt = TIERS[t + 1];
-      const tierTxt = (k === 'anchor' || k === 'boss') ? '' : `<span class="tier t${t}">${TIERS[t].name}</span> ${kills} slain${nxt ? ` · ${nxt.kills - kills} more to ${nxt.name}` : ''}`;
+      const tierTxt = (k === 'anchor' || k === 'boss' || k === 'count') ? '' : `<span class="tier t${t}">${TIERS[t].name}</span> ${kills} slain${nxt ? ` · ${nxt.kills - kills} more to ${nxt.name}` : ''}`;
       h += `<div class="beast"><div class="bName">${b.name} ${tierTxt}</div><div class="bLore">${b.lore}</div>
-        ${b.tips.slice(0, (k === 'anchor' || k === 'boss') ? 2 : 1 + Math.min(1, t)).map(x => `<div class="bTip">▸ ${x}</div>`).join('')}</div>`;
+        ${b.tips.slice(0, (k === 'anchor' || k === 'boss' || k === 'count') ? 2 : 1 + Math.min(1, t)).map(x => `<div class="bTip">▸ ${x}</div>`).join('')}</div>`;
     }
   } else {
     if (gPage) {

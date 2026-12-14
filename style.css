@@ -289,3 +289,13 @@ body.exp .mini.book { display: inline-flex; }
 .legend { font-size: 11px; color: #c8b8ff; } .legend i { display: inline-block; width: 9px; height: 9px; margin: 0 4px 0 10px; }
 .panel.help { text-align: left; } .panel.help p { font-weight: 600; margin: 6px 0; } .panel.help b { color: #ffd04a; }
 #btnMenu { display: block; margin-left: auto; }
+
+/* act II */
+.btn.bind { bottom: calc(206px + env(safe-area-inset-bottom)); background: rgba(20, 90, 110, 0.6); border-color: #6ff7ff; }
+.btn.bind.armed { background: rgba(60, 200, 230, 0.85); box-shadow: 0 0 18px #6ff7ff; }
+body:not(.enc) .btn.bind { display: none !important; }
+@media (max-height: 430px) { .btn.bind { bottom: calc(176px + env(safe-area-inset-bottom)); right: calc(100px + env(safe-area-inset-right)); } }
+#fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.4s; z-index: 25; }
+#fade.on { opacity: 1; }
+
+#hearts { max-width: 42vw; line-height: 0; }

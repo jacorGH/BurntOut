@@ -23,6 +23,14 @@ the fight plays like a light-gun arcade game: pop up, shoot, duck, shield and ca
 - **Free to leave**: hauntings linger in the alleys. Tap FIGHT to take one on, or just walk past.
 - The minimap now follows you and marks ambushes, hauntings, candles and lore pages.
 
+## Act II: The Wharf (opens after Mother Sanguine)
+- St. Varna's front door now leads through the church onto **Bell Street**, down to the river and the **Iron Bridge** (a trap fight: the way back seals behind you).
+- **The Wharf**: Wharf Road, the Fish Market, Pier Lane, Warehouse Row and **Warehouse 9** (another trap fight), a river haunting, and the **Black Pier**, where **Count Vesper** waits in front of his black barge.
+- **New enemy:** the Drowned, who climb out of the river and spit brine from range.
+- **New spell:** BIND chains an enemy in place for a few seconds (bosses only briefly). Two new boons build on it.
+- **Side quest:** Sister Agnes in the Fish Market lost her rosary in Warehouse 9.
+- New townsfolk (Sister Agnes, Grub the ferryman), three new lore pages, two new bestiary entries.
+
 ## Character building
 - **Levels**: kills earn XP. Every level-up and every ambush you clear lets you pick 1 of 3 **boons**
   from three paths: Gunslinger (gun), Warden (shield) and Evoker (magic). Some boons have two ranks.
