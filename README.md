@@ -1,2 +1,52 @@
-# BurntOut
-A mobile-first HD-2D arcade rail shooter crossed with a Zelda-style open district. You explore a rain-soaked Old Town in a tilted HD-2D view. When you step onto a red sigil, the camera drops behind real cover (taxis, dumpsters, crates, a fountain) and the fight plays like a light-gun arcade game: pop up, shoot, duck, shield and cast.
+# WARDLINE — vertical slice
+
+A mobile-first HD-2D arcade rail shooter crossed with a Zelda-style open district.
+You explore a rain-soaked Old Town in a tilted HD-2D view. When you step onto a red
+sigil, the camera drops behind real cover (taxis, dumpsters, crates, a fountain) and
+the fight plays like a light-gun arcade game: pop up, shoot, duck, shield and cast.
+
+## The slice
+- **Old Town district**: talk to Detective Marrow and Teodor, find three tonics, burn the
+  thorn alley with FLARE to reach a Heart Charm (+1 max heart).
+- **Rook Street ambush (west)** and **Night Market ambush (east)**: each has two cover
+  stages on a rail, then a blood anchor to destroy. Clearing the first one teaches GALE.
+- **The Blood Ward**: falls once both anchors are broken.
+- **St. Varna Plaza**: boss fight with Mother Sanguine (volleys, summons and, in phase 2,
+  the Crimson Lance, which goes through cover and must be parried or dodged by switching cover).
+
+## Character building
+- **Levels**: kills earn XP. Every level-up and every ambush you clear lets you pick 1 of 3 **boons**
+  from three paths: Gunslinger (gun), Warden (shield) and Evoker (magic). Some boons have two ranks.
+- **Lore pages**: six pages are hidden around Old Town (two only reachable after clearing an ambush).
+  Read and **study** them in the **GRIMOIRE** for lasting perks, like bullets that wound wraiths or
+  vampires that can't mist away.
+- **RECALL**: once you've studied a page, you get a RECALL charge in each fight. It slows the world and
+  enlarges weak spots for a few seconds.
+- **Bestiary**: each creature type becomes Studied at 3 kills (+20% damage) and Mastered at 8 (+40%).
+- Hits coming from off-screen now wind up a little longer, and the Hunter's Sense boon slows time when they do.
+
+## Fight controls (touch)
+- **Tap** an enemy to shoot (6 rounds; headshots deal double).
+- **Hold COVER** to duck. Ducking reloads and stops thrown blood bolts.
+- **Hold SHIELD** to block anything, including melee. Raise it just as a hit lands to **PARRY**
+  and send the bolt back at whoever threw it.
+- **FLARE**: tap the button, then tap a target (or drag from the button onto a target).
+  Fire wrecks vampires, and it's the only thing that hurts wraiths.
+- **GALE**: pushes back everything in front of you and clears bolts out of the air.
+- **◀ ▶**: corner to another piece of cover for a new angle.
+- **Drag** anywhere to look around; red arrows point at threats off-screen.
+- Shoot bolts out of the air, and shoot dropped hearts to collect them.
+
+Keyboard for desktop testing: WASD walk, F talk. In fights: click to shoot, Space cover,
+Shift shield, Q flare, E gale, A/D switch cover, R reload.
+
+## Files
+- `index.html`, `style.css`: page and HUD
+- `js/main.js`: game loop, explore mode, encounters, enemies, boss
+- `js/rpg.js`: levels, boons, lore pages, bestiary, Grimoire and boon-picker screens
+- `js/world.js`: the city (buildings, props, lamps, ward, plaza)
+- `js/sprites.js`: all pixel art, painted in code
+- `js/audio.js`: synthesized sound and music
+- `vendor/`: Three.js (MIT, see `vendor/three-LICENSE.txt`), bundled so the game works offline
+
+© 2026 Jacob Cooper. All rights reserved.

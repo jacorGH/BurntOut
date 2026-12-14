@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#120f22">
+<title>Wardline</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- HD-2D look: tilt-shift bands + vignette -->
+<div id="tiltTop" class="tilt"></div><div id="tiltBot" class="tilt"></div>
+<div id="vignette"></div>
+<div id="danger"></div>
+<div id="dmgFlash"></div>
+<div id="galeFx"></div>
+<div id="shieldFx"></div>
+<div id="slowFx"></div>
+
+<div id="floats"></div>
+<div id="threats"></div>
+<div id="reticle"></div>
+
+<!-- first-person hands (encounters) -->
+<div id="gun"></div>
+<div id="hand"></div>
+
+<!-- top HUD -->
+<div id="topLeft">
+  <div id="hearts"></div>
+  <div id="willBar"><div id="willFill"></div><span>WILL</span></div>
+  <div id="lvRow"><span id="lvTxt">LV 1</span><div id="xpBar"><div id="xpFill"></div></div></div>
+  <button id="btnBook" class="mini book">GRIMOIRE</button>
+</div>
+<div id="topRight">
+  <div id="score">0000000</div>
+  <div id="comboTxt"></div>
+  <button id="btnMute" class="mini">♪</button>
+</div>
+<canvas id="minimap" width="120" height="120"></canvas>
+<div id="objective"></div>
+<div id="bossBar"><div id="bossName"></div><div class="track"><div id="bossFill"></div></div></div>
+<div id="hint"></div>
+<div id="bannerWrap"><div id="banner"></div><div id="bannerSub"></div></div>
+
+<!-- explore controls -->
+<div id="stick"><div id="knob"></div></div>
+<button id="btnAct" class="btn act">TALK</button>
+<button id="btnBurn" class="btn burn">BURN</button>
+
+<!-- encounter controls -->
+<div id="ammo"></div>
+<button id="btnCover" class="btn big cover">COVER</button>
+<button id="btnShield" class="btn big shield">SHIELD</button>
+<button id="btnFlare" class="btn spell flare">FLARE</button>
+<button id="btnGale" class="btn spell gale">GALE</button>
+<button id="btnRecall" class="btn spell recall">RECALL</button>
+<button id="btnL" class="btn side left">◀</button>
+<button id="btnR" class="btn side right">▶</button>
+
+<!-- dialog -->
+<div id="dialog"><div id="dlgText"></div><div class="more">▼</div></div>
+
+<!-- screens -->
+<div id="title">
+  <div class="logo">WARDLINE</div>
+  <div class="tag">Guns. Wards. Things that bite.</div>
+  <div class="press">TAP TO BEGIN</div>
+  <div class="small">Best in landscape · sound on</div>
+</div>
+<div id="results" class="screen">
+  <div class="panel">
+    <div id="resTitle"></div>
+    <div class="resRow"><div id="resBody"></div><div id="resRank" class="rank"></div></div>
+    <div id="resExtra"></div>
+    <button id="resBtn" class="cta">CONTINUE</button>
+  </div>
+</div>
+<div id="picker" class="screen">
+  <div class="pickWrap">
+    <div id="pickTitle"></div><div id="pickSub"></div>
+    <div id="pickCards"></div>
+  </div>
+</div>
+<div id="grimoire" class="screen">
+  <div class="panel grim">
+    <div class="grimTop">
+      <button id="tab_hunter" class="tab">HUNTER</button><button id="tab_bestiary" class="tab">BESTIARY</button><button id="tab_pages" class="tab">PAGES</button>
+      <button id="grimClose" class="tab close">✕</button>
+    </div>
+    <div id="grimBody" class="scroll"></div>
+  </div>
+</div>
+<div id="deadScreen" class="screen">
+  <div class="panel">
+    <div class="deadT">YOU FELL</div>
+    <div>The night isn't over. Get back up.</div>
+    <button id="btnRetry" class="cta">RETRY FIGHT</button>
+  </div>
+</div>
+<div id="victory" class="screen">
+  <div class="panel">
+    <div class="logo sm">DISTRICT SAVED</div>
+    <div>Mother Sanguine is ash on the rain. Old Town's lamps flicker back on.</div>
+    <div class="vs">SCORE <b id="vicScore"></b></div>
+    <div class="small">End of vertical slice</div>
+    <button id="btnAgain" class="cta">PLAY AGAIN</button>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
