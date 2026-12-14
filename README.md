@@ -49,6 +49,10 @@ the fight plays like a light-gun arcade game: pop up, shoot, duck, shield and ca
 Keyboard for desktop testing: WASD walk, F talk. In fights: click to shoot, Space cover,
 Shift shield, Q flare, E gale, A/D switch cover, R reload.
 
+## Art
+- `assets/sprites/`: hand-made sprite sheets (Cole, zombie, vampire), each with a `-glow` sheet for glowing eyes and runes, plus `sprites.json` (frame sizes). Anything without a sheet yet (ghoul, wraith, boss, NPCs) is still drawn in code.
+- `assets/icons/`: HUD icons (hearts, bullets, spells, shield, recall, lore page, card, candle, key).
+
 ## Icons
 - `icons/`: app icon in every size the web app and stores need (1024 store icon, 512/192 for the manifest, 180 for iPhone home screen, 32 favicon).
 

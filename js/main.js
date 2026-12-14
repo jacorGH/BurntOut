@@ -28,6 +28,7 @@ const lightPool = [];
 for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(0xffb070, 40, 16, 1.6); scene.add(l); lightPool.push(l); }
 const flashLight = new THREE.PointLight(0xffd08a, 0, 10, 1.5); scene.add(flashLight);
 const fxLight = new THREE.PointLight(0xff7a30, 0, 14, 1.5); scene.add(fxLight);
+const fillLight = new THREE.PointLight(0xc8c0ff, 0, 34, 1.0); scene.add(fillLight); // softly lights enemies facing you in fights
 
 const W = buildWorld(scene);
 
@@ -43,9 +44,26 @@ function kit(atlas, ppm = 20) {
   geo.translate(0, atlas.fh / ppm / 2, 0);
   return { atlas, map: texFrom(atlas.canvas), glow: texFrom(atlas.glow), geo, h: atlas.fh / ppm };
 }
+// Hand-made sprite sheets (assets/sprites). Each loads its colour sheet + glow sheet;
+// if one fails to load, the code-painted version is used instead.
+function loadImg(src) { return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }); }
+async function sheetAtlas(name, meta) {
+  const [img, glow] = await Promise.all([loadImg(`assets/sprites/${name}.png`), loadImg(`assets/sprites/${name}-glow.png`)]);
+  const W = img.width, H = img.height, c = SP.canvas(W, H), g = SP.canvas(W, H);
+  c.getContext('2d').drawImage(img, 0, 0); g.getContext('2d').drawImage(glow, 0, 0);
+  const d = c.getContext('2d').getImageData(0, 0, W, H).data, mask = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) mask[i] = d[i * 4 + 3] > 0 ? 1 : 0;
+  return { canvas: c, glow: g, mask, fw: meta.fw, fh: meta.fh, n: meta.n, W };
+}
+const ART = { cole: 1.85, zombie: 1.95, vampire: 1.9 }; // world height (m) of each sheet's frame
+const loaded = {};
+try {
+  const meta = await (await fetch('assets/sprites/sprites.json')).json();
+  await Promise.all(Object.keys(ART).map(async (k) => { try { loaded[k] = kit(await sheetAtlas(k, meta[k]), meta[k].fh / ART[k]); } catch (e) { console.warn('sprite', k, e); } }));
+} catch (e) { console.warn('sprites.json', e); }
 const KIT = {
-  player: kit(SP.playerAtlas()), marrow: kit(SP.detectiveAtlas()), teodor: kit(SP.vendorAtlas()),
-  zombie: kit(SP.zombieAtlas()), ghoul: kit(SP.ghoulAtlas()), vampire: kit(SP.vampireAtlas()),
+  player: loaded.cole || kit(SP.playerAtlas()), marrow: kit(SP.detectiveAtlas()), teodor: kit(SP.vendorAtlas()),
+  zombie: loaded.zombie || kit(SP.zombieAtlas()), ghoul: kit(SP.ghoulAtlas()), vampire: loaded.vampire || kit(SP.vampireAtlas()),
   wraith: kit(SP.wraithAtlas()), boss: kit(SP.bossAtlas()),
 };
 function makeSprite(k) {
@@ -323,7 +341,7 @@ const hud = {
   banner: $('banner'), bannerSub: $('bannerSub'), hint: $('hint'), obj: $('objective'),
   dmg: $('dmgFlash'), shield: $('shieldFx'), float: $('floats'), reticle: $('reticle'), gun: $('gun'), hand: $('hand'),
 };
-const HEART = [SP.heartImg(0), SP.heartImg(1), SP.heartImg(2)];
+const HEART = ['assets/icons/heart-empty.png', 'assets/icons/heart-half.png', 'assets/icons/heart.png'];
 $('gun').appendChild(SP.gunCanvas()); $('hand').appendChild(SP.runeHandCanvas());
 let lastHeartsKey = '';
 function drawHearts() {
@@ -334,7 +352,7 @@ function drawHearts() {
 }
 function drawAmmo() {
   if (!E) return;
-  let h = ''; for (let i = 0; i < maxAmmo(); i++) h += `<i class="${i < E.ammo ? 'on' : ''}"></i>`;
+  let h = ''; for (let i = 0; i < maxAmmo(); i++) h += `<img src="assets/icons/bullet.png" class="${i < E.ammo ? 'on' : ''}">`;
   hud.ammo.innerHTML = h + (E.ammo === 0 ? '<b>DUCK TO RELOAD</b>' : '');
 }
 let bannerT = 0;
@@ -1413,7 +1431,7 @@ function updateEncounter(dt) {
   updateThreats();
   const rb = $('btnRecall');
   rb.style.display = recallMax() ? 'flex' : 'none';
-  rb.textContent = 'RECALL ×' + E.recall; rb.classList.toggle('dim', E.recall <= 0 || E.slow > 0);
+  $('recallN').textContent = '×' + E.recall; rb.classList.toggle('dim', E.recall <= 0 || E.slow > 0);
   // tutorial prompts in the first fight
   if (E.firstFight && !E.rail) {
     E.tutT -= dt;
@@ -1526,17 +1544,18 @@ tapBtn($('btnRecall'), () => {
   banner('RECALL', 'You remember what the book said…', 1.2, 'gold');
 });
 // lore pages lying around the district
+const PAGE_TEX = new THREE.TextureLoader().load('assets/icons/page.png', t => { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; });
 const pageProps = RPG.PAGES.map(pg => {
   const p = V3(pg.pos[0], 0, pg.pos[1]);
   const s = new THREE.Sprite(glowMat(0xffe8a0, 0.8)); s.scale.set(1.1, 1.1, 1); s.position.copy(p).setY(0.7); scene.add(s);
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.42), new THREE.MeshLambertMaterial({ color: 0x000000, emissive: 0xfff2d0, side: THREE.DoubleSide }));
+  const sheet = new THREE.Sprite(new THREE.SpriteMaterial({ map: PAGE_TEX, transparent: true, alphaTest: 0.5 })); sheet.scale.set(0.6, 0.6, 1);
   sheet.position.copy(p).setY(0.7); scene.add(sheet);
   return { pg, pos: p, s, sheet, taken: false };
 });
 function updatePages(dt) {
   for (const pp of pageProps) {
     if (pp.taken) continue;
-    pp.sheet.rotation.y += dt * 1.5; pp.sheet.position.y = 0.7 + Math.sin(G.t * 2.5 + pp.pos.x) * 0.12;
+    pp.sheet.position.y = 0.7 + Math.sin(G.t * 2.5 + pp.pos.x) * 0.12;
     if (G.mode === 'explore' && pp.pos.distanceTo(player.pos) < 1.1) {
       pp.taken = true; pp.s.visible = pp.sheet.visible = false;
       G.pages[pp.pg.id] = { found: true, studied: false };
@@ -1601,6 +1620,8 @@ function step(dt) {
   updateParticles(dt); updateFloats(dt);
   const focus = G.mode === 'encounter' || (E && G.mode !== 'explore') ? camera.position.clone().add(camera.getWorldDirection(V3()).multiplyScalar(6)) : player.pos;
   updateLightPool(focus);
+  const inFight = !!E && (G.mode === 'encounter' || G.mode === 'transition' || G.mode === 'dead');
+  fillLight.intensity = lerp(fillLight.intensity, inFight ? 26 : 0, Math.min(1, dt * 4)); fillLight.position.copy(camera.position).add(V3(0, 0.6, 0));
   updateWorldAnim(W, G.t, dt, camera.position);
   flashLight.intensity = Math.max(0, flashLight.intensity - dt * 250);
   fxLight.intensity = Math.max(0, fxLight.intensity - dt * 200);
