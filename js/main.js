@@ -131,7 +131,7 @@ const G = {
   mode: 'title', t: 0, score: 0, hearts: 8, maxHearts: 8, will: 100,
   hasGale: false, cleared: { A: false, B: false, C: false }, objective: '',
   tonicsTaken: 0, hedgeBurned: false,
-  level: 1, xp: 0, boons: {}, pickQueue: [], maxWill: 100, kills: {}, seen: {}, pages: {},
+  trail: [], level: 1, xp: 0, boons: {}, pickQueue: [], maxWill: 100, kills: {}, seen: {}, pages: {},
 };
 const rk = (id) => RPG.rank(G, id);
 const knows = (id) => RPG.studied(G, id);
@@ -451,6 +451,8 @@ for (const ev of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) do
 document.addEventListener('touchend', () => initAudio(), { once: true });
 cv.addEventListener('pointerdown', (e) => {
   e.preventDefault();
+  if (paused) return;
+  gest.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
   if (G.mode === 'explore') {
     if (stick.id === null) {
       stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; stick.x = stick.y = 0;
@@ -464,6 +466,16 @@ cv.addEventListener('pointerdown', (e) => {
 });
 // Encounter touches: a tap fires exactly where the finger went down; a drag turns your view.
 const aims = new Map();
+// Two thumbs swiping at once opens the ring menu (like Quill and Bone).
+const gest = new Map();
+function gestMove(e) {
+  const g = gest.get(e.pointerId); if (!g) return;
+  g.cx = e.clientX; g.cy = e.clientY;
+  if (gest.size < 2 || paused) return;
+  const now = performance.now(); let swiped = 0;
+  for (const p of gest.values()) if (p.cx !== undefined && Math.hypot(p.cx - p.x, p.cy - p.y) > 45 && now - p.t < 700) swiped++;
+  if (swiped >= 2 && (G.mode === 'explore' || G.mode === 'encounter')) openRing();
+}
 const LOOK_SENS = 0.0048, TAP_SLOP = 12;
 function aimMove(e) {
   const a = aims.get(e.pointerId); if (!a || !E) return;
@@ -489,11 +501,13 @@ addEventListener('pointermove', (e) => {
     $('knob').style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
   }
   aimMove(e);
+  gestMove(e);
   if (flareDrag && e.pointerId === flareDrag) { hud.reticle.style.left = e.clientX + 'px'; hud.reticle.style.top = e.clientY + 'px'; hud.reticle.className = 'flare'; }
 });
 function endStick(e) { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none'; } }
 addEventListener('pointerup', (e) => {
-  endStick(e); aimEnd(e, false);
+  gest.delete(e.pointerId);
+  endStick(e); aimEnd(e, paused);
   if (flareDrag && e.pointerId === flareDrag) {
     flareDrag = null;
     const el = document.elementFromPoint(e.clientX, e.clientY);
@@ -502,7 +516,7 @@ addEventListener('pointerup', (e) => {
     if (hud.reticle.className === 'flare') hud.reticle.className = '';
   }
 });
-addEventListener('pointercancel', (e) => { endStick(e); aimEnd(e, true); });
+addEventListener('pointercancel', (e) => { gest.delete(e.pointerId); endStick(e); aimEnd(e, true); });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 
 let flareDrag = null;
@@ -531,6 +545,8 @@ holdBtn('btnBurn', () => burnHedge());
 $('dialog').addEventListener('pointerdown', (e) => { e.preventDefault(); advanceDialog(); });
 $('ammo').addEventListener('pointerdown', (e) => { e.stopPropagation(); manualReload(); });
 tapBtn($('btnMute'), () => { setMuted(!isMuted()); $('btnMute').textContent = isMuted() ? '♪̸' : '♪'; });
+tapBtn($('btnMenu'), () => { if (G.mode === 'explore' || G.mode === 'encounter') openRing(); });
+addEventListener('keydown', (e) => { if (e.code === 'Escape') { if (paused) closeRing(); else if (G.mode === 'explore' || G.mode === 'encounter') openRing(); } });
 
 // ---------------------------------------------------------------- collisions
 function blocked(x, z, r, ignoreGate) {
@@ -570,7 +586,7 @@ function segHitsBox(a, b, bx, pad) {
   return true;
 }
 function updateBuildingFade(dt) {
-  const exploring = G.mode === 'explore' || G.mode === 'dialog' || G.mode === 'menu' || (G.mode === 'transition' && !E);
+  const exploring = !E && (G.mode === 'explore' || G.mode === 'dialog' || G.mode === 'menu' || G.mode === 'transition' || G.mode === 'pick');
   const head = V3(player.pos.x, 1.0, player.pos.z), cam = camera.position;
   for (const b of W.buildings) {
     const u = b.userData;
@@ -667,6 +683,8 @@ function updateExplore(dt) {
   for (const h of HAUNTS) if (!h.warned && !G.cleared[h.key] && h.pos.distanceTo(player.pos) < 6) { h.warned = true; hint('A haunting lingers here. Tap FIGHT to face it, or just walk on.', 4); }
   // sealed trap: Tanner's Yard
   if (!G.cleared.Y && player.pos.x < -82.6 && player.pos.z > 57 && player.pos.z < 63) { sealTrap(); return; }
+  G.trailT = (G.trailT || 0) + dt;
+  if (G.trailT > 0.4) { G.trailT = 0; G.trail.push(player.pos.clone()); if (G.trail.length > 6) G.trail.shift(); }
   updateRegion();
   // zones
   for (const k in ZONES) {
@@ -785,7 +803,7 @@ function coverPos() { // current ground position of the player (handles shifting
   if (E.shift) return E.shift.pos; const c = cover(); return V3(c.p[0], 0, c.p[1]);
 }
 function startWave(i) {
-  E.waveI = i; E.waveT = 0;
+  E.waveI = i; E.waveT = 0; E.lastKillT = G.t;
   const w = stage().waves[i];
   if (w === 'anchor') {
     const a = ANCHORS[E.def.anchor]; a.warded = false; E.anchorPhase = true; G.seen.anchor = true;
@@ -996,19 +1014,39 @@ function spawnEnemy(type, a, b) {
 function pickGhoulWaypoint(e) {
   const me = coverPos(), dMe = e.pos.distanceTo(me);
   const opts = W.colliders.filter(c => c.cover && !c.thin).map(c => V3((c.x0 + c.x1) / 2, 0, (c.z0 + c.z1) / 2).add(V3(0, 0, 0)).setY(0))
-    .map((p, i) => ({ p, d: p.distanceTo(me) })).filter(o => o.d < dMe - 3 && o.d > 5 && o.p.distanceTo(e.pos) < 18);
+    .map((p, i) => ({ p, d: p.distanceTo(me) })).filter(o => o.d < dMe - 3 && o.d > 5 && o.p.distanceTo(e.pos) < 18 && o.p.clone().sub(me).dot(fwdOf()) > 4);
   if (!opts.length) { e.wp = null; e.state = 'approach'; return; }
   const o = opts[(Math.random() * opts.length) | 0];
   const away = o.p.clone().sub(me).normalize();
   e.wp = o.p.clone().addScaledVector(away, 1.6); e.state = 'dash';
   e.dashFrom = e.pos.clone(); e.dashLen = e.pos.distanceTo(e.wp);
 }
+function fwdOf() { const me = coverPos(), c = cover(); return V3(c.l[0] - me.x, 0, c.l[1] - me.z).normalize(); }
+// How far in front of you the far edge of your cover is (so melee enemies stand just past it).
+function reachDist() {
+  const c = cover(); if (c._reach) return c._reach;
+  const me = V3(c.p[0], 0, c.p[1]), f = V3(c.l[0] - c.p[0], 0, c.l[1] - c.p[1]).normalize();
+  let best = null;
+  for (const b of W.colliders) {
+    if (!b.cover || b.thin) continue;
+    let t0 = 0, t1 = 6; const A = [me.x, me.z], D = [f.x, f.z], mn = [b.x0 - 0.2, b.z0 - 0.2], mx = [b.x1 + 0.2, b.z1 + 0.2];
+    let hit = true;
+    for (let i = 0; i < 2; i++) {
+      if (Math.abs(D[i]) < 1e-6) { if (A[i] < mn[i] || A[i] > mx[i]) { hit = false; break; } continue; }
+      let u = (mn[i] - A[i]) / D[i], v = (mx[i] - A[i]) / D[i]; if (u > v) [u, v] = [v, u];
+      t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) { hit = false; break; }
+    }
+    if (hit && (best === null || t0 < best.t0)) best = { t0, t1 };
+  }
+  c._reach = best ? best.t1 + 0.7 : 3.1;
+  return c._reach;
+}
 function meleeSpot(e) {
   const me = coverPos(), c = cover();
   const f = V3(c.l[0] - me.x, 0, c.l[1] - me.z).normalize();
   const side = V3(-f.z, 0, f.x);
   if (e.slot === undefined) e.slot = rand(-1.1, 1.1);
-  return me.clone().addScaledVector(f, 2.0).addScaledVector(side, e.slot);
+  return me.clone().addScaledVector(f, reachDist()).addScaledVector(side, e.slot);
 }
 function stepToward(e, target, speed, dt) {
   const d = target.clone().sub(e.pos); d.y = 0; const L = d.length();
@@ -1054,7 +1092,7 @@ function damageEnemy(e, kind, fy, point) {
 }
 function killEnemy(e, head) {
   e.dead = true; e.dieT = 0;
-  if (E) E.kills++;
+  if (E) { E.kills++; E.lastKillT = G.t; }
   G.kills[e.type] = (G.kills[e.type] || 0) + 1;
   const tier = RPG.tierOf(G, e.type), before = RPG.TIERS[tier].kills === G.kills[e.type] && tier > 0;
   if (before && e.type !== 'boss') floatText(e.mesh.position.clone().setY(e.pos.y + 2.6), RPG.BESTIARY[e.type].name.toUpperCase() + ' ' + RPG.TIERS[tier].name.toUpperCase(), 'warn');
@@ -1090,7 +1128,7 @@ function updateEnemy(e, dt) {
       const spot = meleeSpot(e);
       const L = stepToward(e, spot, st.speed * (e.type === 'ghoul' ? 1 : 1), dt);
       if (e.type === 'zombie' && Math.random() < dt * 0.15) sfx.groan();
-      if (L < 0.4 || e.pos.distanceTo(me) < 2.6) { e.cool -= dt; if (e.cool <= 0) { e.state = 'windup'; e.t = 0; onWindup(e); } frame = 0; }
+      if (L < 0.5 || e.pos.distanceTo(me) < reachDist() + 0.7) { e.cool -= dt; if (e.cool <= 0) { e.state = 'windup'; e.t = 0; onWindup(e); } frame = 0; }
     } else if (e.state === 'windup') {
       frame = 2; if (Math.floor(e.t * 10) % 2) m.material.color.setRGB(3, 0.6, 0.6);
       if (e.t > st.windup) { e.state = 'strike'; e.t = 0; meleeHit(e); }
@@ -1110,6 +1148,7 @@ function updateEnemy(e, dt) {
     }
   } else if (e.type === 'vampire') updateVampire(e, dt);
   else if (e.type === 'boss') { updateBoss(e, dt); return; }
+  unstick(e, dt);
   if (e.type === 'vampire') frame = e.frame ?? 0;
   if (e.hurtT > 0 && e.type !== 'vampire') frame = 4;
   if (e.state !== 'hide' && !m.material.depthTest) { m.material.depthTest = true; m.renderOrder = 0; }
@@ -1129,6 +1168,48 @@ function onWindup(e) {
     e.t = -0.4; // a little extra time to turn when the hit comes from off-screen
     if (rk('sense')) { E.slow = Math.max(E.slow, 1.1); sfx.parry(); hint('HUNTER\'S SENSE — turn and face it!', 1.2); }
   }
+}
+function unstick(e, dt) {
+  const moving = e.state === 'walk' || e.state === 'approach' || e.state === 'dash';
+  if (!moving || e.type === 'vampire') { e.stuckN = 0; return; }
+  e.stuckT = (e.stuckT || 0) + dt;
+  if (e.stuckT < 1.2) return;
+  e.stuckT = 0;
+  const target = e.state === 'dash' && e.wp ? e.wp : meleeSpot(e);
+  const moved = e.lastP ? e.pos.distanceTo(e.lastP) : 9; e.lastP = e.pos.clone();
+  if (moved < 0.3 && e.pos.distanceTo(target) > 1.0) e.stuckN = (e.stuckN || 0) + 1; else e.stuckN = 0;
+  if (e.stuckN < 2) return;
+  e.stuckN = 0;
+  const d = target.clone().sub(e.pos).setY(0).normalize();
+  for (const ang of [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2]) {
+    const dir = d.clone().applyAxisAngle(V3(0, 1, 0), ang);
+    for (const len of [2.4, 3.6]) {
+      const p = e.pos.clone().addScaledVector(dir, len);
+      if (!blocked(p.x, p.z, 0.34, true)) { burst(e.pos.clone().setY(1), 0x403050, 8, 2, 2, 2, 0.5); e.pos.x = p.x; e.pos.z = p.z; if (e.state === 'dash') e.state = 'approach'; return; }
+    }
+  }
+}
+// If a wave goes quiet (no kills for a while), drag the stragglers back where you can see them.
+function pullStragglers(alive) {
+  const me = coverPos(), f = fwdOf(), side = V3(-f.z, 0, f.x);
+  let n = 0;
+  for (const e of alive) {
+    if (e.type === 'boss') continue;
+    if (e.type === 'vampire') {
+      const ps = stage().perches; let best = 0, bd = -2;
+      ps.forEach((p, i) => { const v = V3(p[0] - me.x, 0, p[2] - me.z).normalize(); const d = v.dot(f); if (d > bd) { bd = d; best = i; } });
+      e.perchI = best; e.perch = ps[best]; e.pos.set(...ps[best]); e.state = 'appear'; e.t = 0; e.opacity = 0; n++; continue;
+    }
+    for (let k = 0; k < 14; k++) {
+      const p = me.clone().addScaledVector(f, rand(7, 12)).addScaledVector(side, rand(-3, 3));
+      if (!blocked(p.x, p.z, 0.4, true)) {
+        burst(e.mesh.position.clone().setY(1), 0x403050, 10, 2, 2, 2, 0.6);
+        e.pos.x = p.x; e.pos.z = p.z; e.knock = null; e.wp = null;
+        e.state = e.type === 'ghoul' ? 'approach' : 'walk'; e.cool = 0.8; n++; break;
+      }
+    }
+  }
+  if (n) { hint('The last of them comes out of hiding…', 2.5); sfx.mist(); }
 }
 function meleeHit(e) {
   if (E.shieldOn) {
@@ -1362,13 +1443,14 @@ function updateThreats() {
   const r = cv.getBoundingClientRect(), W2 = r.width / 2, H2 = r.height / 2;
   camera.updateMatrixWorld();
   let n = 0;
+  const aliveN = enemies.filter(x => !x.dead).length;
   for (const e of enemies) {
     if (n >= arrows.length) break;
     if (e.dead || !e.mesh.visible) continue;
     const p = e.mesh.position.clone(); p.y += 1.0;
     const winding = e.state === 'windup' || e.state === 'lance' || e.state === 'volley';
     const dist = p.distanceTo(camera.position);
-    if (dist > 15 && !winding) continue;
+    if (dist > 15 && !winding && aliveN > 2) continue;
     const c = p.clone().applyMatrix4(camera.matrixWorldInverse), q = p.clone().project(camera);
     if (c.z < 0 && Math.abs(q.x) < 0.95 && Math.abs(q.y) < 0.95) continue; // on screen
     const a = Math.atan2(c.y, c.x), ex = Math.cos(a), ey = -Math.sin(a);
@@ -1427,6 +1509,10 @@ function updateEncounter(dt) {
     }
   }
   for (const e of enemies.slice()) updateEnemy(e, wdt);
+  {
+    const alive = enemies.filter(x => !x.dead && x.type !== 'boss');
+    if (alive.length && !E.rail && !E.ended && E.pending.length === 0 && G.t - (E.lastKillT ?? G.t) > 20) { pullStragglers(alive); E.lastKillT = G.t - 8; }
+  }
   updateBolts(wdt); updateFireballs(wdt); updateDrops(dt);
   updateThreats();
   const rb = $('btnRecall');
@@ -1533,11 +1619,11 @@ const rpgApi = {
     const p = RPG.PAGES.find(x => x.id === id);
     hint('Studied: ' + p.effect, 3.5); updateBookBtn();
   },
-  onClose: () => { if (G.mode === 'menu') G.mode = 'explore'; },
+  onClose: () => { if (G.mode === 'menu') { G.mode = G.menuReturn || 'explore'; G.menuReturn = null; } },
 };
 RPG.initGrimoire(rpgApi);
 function updateBookBtn() { $('btnBook').classList.toggle('dot', RPG.unreadPages(G)); }
-tapBtn($('btnBook'), () => { if (G.mode !== 'explore') return; G.mode = 'menu'; stick.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none'; RPG.openGrimoire(); });
+tapBtn($('btnBook'), () => { if (G.mode !== 'explore') return; G.menuReturn = 'explore'; G.mode = 'menu'; stick.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none'; RPG.openGrimoire(); });
 tapBtn($('btnRecall'), () => {
   if (!E || G.mode !== 'encounter' || E.recall <= 0 || E.slow > 0) return;
   E.recall--; E.slow = 4; E.recallT = 4; sfx.ward();
@@ -1581,6 +1667,70 @@ function showVictory() {
 }
 tapBtn($('btnAgain'), () => location.reload());
 
+// ---------------------------------------------------------------- ring menu
+function ringItems() {
+  const items = [{ id: 'grimoire', icon: 'page', label: 'GRIMOIRE' }];
+  if (G.mode === 'explore') items.push({ id: 'map', icon: 'key', label: 'MAP' });
+  if (G.mode === 'encounter' && E) items.push(E.key === 'Y' ? { id: 'restart', icon: 'shield', label: 'RESTART FIGHT' } : { id: 'retreat', icon: 'gale', label: 'RETREAT' });
+  items.push({ id: 'sound', icon: 'recall', label: isMuted() ? 'SOUND ON' : 'SOUND OFF' }, { id: 'help', icon: 'card', label: 'CONTROLS' });
+  return items;
+}
+function openRing() {
+  if (paused) return;
+  paused = true; gest.clear(); aims.clear(); stick.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none';
+  ctl.cover = ctl.shield = false; document.querySelectorAll('.btn.down').forEach(b => b.classList.remove('down'));
+  const box = $('ringItems'); box.innerHTML = '';
+  const items = ringItems(), n = items.length;
+  items.forEach((it, i) => {
+    const a = -Math.PI / 2 + i / n * Math.PI * 2, el = document.createElement('button');
+    el.className = 'ringItem'; el.style.setProperty('--x', Math.cos(a) * 118 + 'px'); el.style.setProperty('--y', Math.sin(a) * 118 + 'px');
+    el.innerHTML = `<img class="ico" src="assets/icons/${it.icon}.png"><span>${it.label}</span>`;
+    tapBtn(el, () => ringPick(it.id)); box.appendChild(el);
+  });
+  $('ringSub').textContent = G.mode === 'encounter' ? (E && E.key === 'Y' ? 'Sealed in. No way out but through.' : 'The fight waits.') : (curRegion || 'OLD TOWN');
+  $('ring').classList.add('show'); sfx.click();
+}
+function closeRing() {
+  $('ring').classList.remove('show'); $('mapPanel').classList.remove('show'); $('helpPanel').classList.remove('show');
+  paused = false; last = performance.now();
+}
+tapBtn($('ringResume'), closeRing);
+tapBtn($('ring'), (e) => { if (e.target === $('ring')) closeRing(); });
+tapBtn($('mapClose'), () => { $('mapPanel').classList.remove('show'); });
+tapBtn($('helpClose'), () => { $('helpPanel').classList.remove('show'); });
+function ringPick(id) {
+  if (id === 'sound') { setMuted(!isMuted()); $('btnMute').textContent = isMuted() ? '♪̸' : '♪'; closeRing(); return; }
+  if (id === 'map') { drawBigMap(); $('mapPanel').classList.add('show'); return; }
+  if (id === 'help') { $('helpPanel').classList.add('show'); return; }
+  if (id === 'grimoire') { closeRing(); G.menuReturn = G.mode; G.mode = 'menu'; RPG.openGrimoire(); return; }
+  if (id === 'restart') { closeRing(); retryEncounter(); return; }
+  if (id === 'retreat') { closeRing(); retreat(); return; }
+}
+function drawBigMap() {
+  const c = $('bigMap'), g = c.getContext('2d'), sc = c.width / mmBase.width;
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = '#100c1e'; g.fillRect(0, 0, c.width, c.height); g.drawImage(mmBase, 0, 0, c.width, mmBase.height * sc);
+  const P = (x, z) => [(x - MM.x0) * MM.s * sc, (z - MM.z0) * MM.s * sc];
+  const dot = (x, z, col, r = 4) => { const [a, b] = P(x, z); g.fillStyle = col; g.fillRect(a - r, b - r, r * 2, r * 2); };
+  for (const k in ZONES) if (!(k === 'C' && W.props.gate.active)) dot(ZONES[k].c[0], ZONES[k].c[1], G.cleared[k] ? '#50d8ff' : '#ff3050', 5);
+  for (const h of HAUNTS) dot(h.pos.x, h.pos.z, G.cleared[h.key] ? '#50d8ff' : '#7fffe0', 4);
+  for (const cd of W.props.candles) dot(cd.pos.x, cd.pos.z, cd.snuffed ? '#50505a' : '#ff2040', 3);
+  for (const p of pageProps) if (!p.taken) dot(p.pos.x, p.pos.z, '#ffe8a0', 3);
+  dot(player.pos.x, player.pos.z, '#ffffff', 5);
+  g.font = 'bold 11px monospace'; g.fillStyle = '#d8cfff';
+  for (const [t, x, z] of [['ROOK ST', -40, -1], ['NIGHT MKT', 30, -1], ['MAIN ST', -6, 22], ['PLAZA', -12, -56], ['NARROWS', -50, 40], ["TANNER'S", -102, 52], ['CANAL', 54, -30], ['IRONWORKS', 70, -72]]) { const [a, b] = P(x, z); g.fillText(t, a, b); }
+}
+// fall back out of a fight you aren't trapped in
+function retreat() {
+  if (!E) return;
+  const k = E.key; clearCombat(); resetAnchor(k); music(false);
+  const back = G.trail.length ? G.trail[0] : player.pos.clone();
+  player.pos.copy(back); player.mesh.visible = true;
+  document.body.classList.remove('enc'); document.body.classList.add('exp'); setFov(false);
+  E = null; G.mode = 'transition';
+  const p = V3(), q = new THREE.Quaternion(); exploreCamTarget(p, q);
+  animateCam(p, q, 1.0, () => { G.mode = 'explore'; hint('You fall back into the rain. The fight will be waiting.', 3); });
+}
 // ---------------------------------------------------------------- lights
 function updateLightPool(center) {
   const sorted = W.lamps.map(l => ({ l, d: (l.x - center.x) ** 2 + (l.z - center.z) ** 2 })).sort((a, b) => a.d - b.d);
@@ -1595,10 +1745,11 @@ function updateLightPool(center) {
 
 // ---------------------------------------------------------------- main loop
 let last = performance.now();
+let paused = false;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  step(dt);
+  if (!paused) step(dt);
   renderer.render(scene, camera);
 }
 function step(dt) {
@@ -1662,4 +1813,4 @@ tapBtn($('title'), () => {
   animateCam(p, q, 1.6, () => { G.mode = 'explore'; banner('BURNT OUT', 'in Old Town · 11:47 PM', 2.6, 'gold'); setTimeout(() => { if (G.mode === 'explore') hint('Drag anywhere to walk. Talk to Detective Marrow.', 5); }, 1500); });
 });
 // for automated testing
-window.__game = { RPG, rpgApi, gainXp, pageProps, endEncounter, pickAt, render: () => renderer.render(scene, camera), interact, retryEncounter, ANCHORS, hurtPlayer, G, player, startEncounter, enemies, ENC, step, camera, renderer, scene, get E() { return E; }, shoot, castFlare, armFlare, ctl, spawnEnemy, fireBolt, dropWard, W };
+window.__game = { openRing, closeRing, ringPick, retreat, pullStragglers, get paused() { return paused; }, RPG, rpgApi, gainXp, pageProps, endEncounter, pickAt, render: () => renderer.render(scene, camera), interact, retryEncounter, ANCHORS, hurtPlayer, G, player, startEncounter, enemies, ENC, step, camera, renderer, scene, get E() { return E; }, shoot, castFlare, armFlare, ctl, spawnEnemy, fireBolt, dropWard, W };

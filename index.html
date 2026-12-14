@@ -46,6 +46,7 @@
   <div id="score">0000000</div>
   <div id="comboTxt"></div>
   <button id="btnMute" class="mini">♪</button>
+  <button id="btnMenu" class="mini">☰</button>
 </div>
 <canvas id="minimap" width="120" height="120"></canvas>
 <div id="objective"></div>
@@ -101,6 +102,27 @@
       <button id="grimClose" class="tab close">✕</button>
     </div>
     <div id="grimBody" class="scroll"></div>
+  </div>
+</div>
+<div id="ring" class="screen">
+  <div class="ringWrap">
+    <div id="ringItems"></div>
+    <button id="ringResume"><b>PAUSED</b><span>tap to resume</span></button>
+  </div>
+  <div id="ringSub"></div>
+</div>
+<div id="mapPanel" class="screen">
+  <div class="panel mapP"><div class="pTitle">OLD TOWN</div><canvas id="bigMap" width="472" height="400"></canvas>
+    <div class="legend"><i style="background:#ff3050"></i>ambush <i style="background:#7fffe0"></i>haunting <i style="background:#ff2040"></i>candle <i style="background:#ffe8a0"></i>lore page <i style="background:#fff"></i>you</div>
+    <button id="mapClose" class="cta">BACK</button></div>
+</div>
+<div id="helpPanel" class="screen">
+  <div class="panel help scroll">
+    <div class="pTitle">CONTROLS</div>
+    <p><b>Walking:</b> drag anywhere to move. Tap the round button to talk, open or fight.</p>
+    <p><b>Fights:</b> tap to shoot, drag to look around. Hold COVER to duck and reload. Hold SHIELD to block; raise it as a hit lands to parry. FLARE: tap it, then tap a target. GALE pushes everything back. ◀ ▶ change cover. RECALL slows time.</p>
+    <p><b>Menu:</b> swipe with both thumbs at once, tap ☰, or press Esc.</p>
+    <button id="helpClose" class="cta">BACK</button>
   </div>
 </div>
 <div id="deadScreen" class="screen">

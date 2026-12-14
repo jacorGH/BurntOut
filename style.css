@@ -266,3 +266,26 @@ body.exp .mini.book { display: inline-flex; }
 .pageRow { justify-content: flex-start; } .pageRow span { margin-left: auto; }
 .pageRow.missing::before { display: none; }
 .card { background-image: linear-gradient(rgba(30, 22, 54, 0.9), rgba(16, 12, 32, 0.97)), url(assets/icons/card.png); background-size: auto, 64px; background-position: center, right 8px bottom 8px; background-repeat: no-repeat; image-rendering: pixelated; }
+
+/* ring menu */
+#ring { background: radial-gradient(circle at center, rgba(20, 12, 40, 0.75), rgba(6, 3, 14, 0.9)); flex-direction: column; z-index: 30; }
+.ringWrap { position: relative; width: 300px; height: 300px; }
+.ringWrap::before { content: ''; position: absolute; inset: 32px; border-radius: 50%; border: 3px solid rgba(216, 207, 255, 0.35); box-shadow: 0 0 30px rgba(111, 247, 255, 0.15) inset; }
+.ringItem { position: absolute; left: 50%; top: 50%; width: 82px; height: 82px; margin: -41px 0 0 -41px; transform: translate(var(--x), var(--y));
+  border-radius: 50%; border: 3px solid #d8cfff; background: rgba(30, 22, 60, 0.95); box-shadow: 0 0 0 3px #000, 0 5px 0 #000;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; animation: ringIn 0.25s ease-out backwards; }
+.ringItem .ico { width: 34px; height: 34px; }
+.ringItem span { font-size: 9px; letter-spacing: 1px; line-height: 1.1; text-align: center; padding: 0 4px; }
+.ringItem:active { filter: brightness(1.5); }
+@keyframes ringIn { from { transform: translate(0, 0) scale(0.3); opacity: 0; } }
+#ringResume { position: absolute; left: 50%; top: 50%; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 3px solid #ffd04a;
+  background: rgba(60, 30, 10, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 0 0 3px #000; }
+#ringResume b { font-size: 15px; letter-spacing: 2px; color: #ffd04a; } #ringResume span { font-size: 10px; color: #d8cfff; }
+#ringSub { margin-top: 8px; font-size: 12px; letter-spacing: 2px; color: #c8b8ff; }
+#mapPanel, #helpPanel { z-index: 31; }
+.mapP { width: auto; max-width: 96vw; padding: 10px 14px; }
+#bigMap { height: min(66vh, 420px); width: auto; max-width: 92vw; image-rendering: pixelated; border: 2px solid #3a3060; display: block; margin: 4px auto; }
+.mapP .cta { margin-top: 6px; padding: 8px 22px; }
+.legend { font-size: 11px; color: #c8b8ff; } .legend i { display: inline-block; width: 9px; height: 9px; margin: 0 4px 0 10px; }
+.panel.help { text-align: left; } .panel.help p { font-weight: 600; margin: 6px 0; } .panel.help b { color: #ffd04a; }
+#btnMenu { display: block; margin-left: auto; }
