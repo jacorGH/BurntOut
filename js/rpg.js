@@ -5,10 +5,11 @@ export const XP_FOR = { zombie: 10, ghoul: 15, vampire: 25, wraith: 20, drowned:
 export const LEVELS = [0, 80, 200, 360, 560, 800, 1080, 1400, 1800];
 
 export const PATHS = {
-  gun: { name: 'GUNSLINGER', glyph: '⁍', color: '#ffd04a' },
-  ward: { name: 'WARDEN', glyph: '◈', color: '#6ff7ff' },
-  magic: { name: 'EVOKER', glyph: '✶', color: '#ff8a3c' },
+  gun: { name: 'GUNSLINGER', icon: 'gunslinger', color: '#ffd04a' },
+  ward: { name: 'WARDEN', icon: 'warden', color: '#6ff7ff' },
+  magic: { name: 'EVOKER', icon: 'evoker', color: '#ff8a3c' },
 };
+const pathIco = (p) => `<img class="pi" src="assets/icons/${p.icon}.png">`;
 
 export const BOONS = {
   silver: { path: 'gun', name: 'Silver Rounds', max: 2, desc: ['Bullets deal +50% damage.', 'Bullets deal +100% damage.'] },
@@ -124,7 +125,7 @@ export function runPicks(api, done) {
     const b = BOONS[id], p = PATHS[b.path], r = rank(G, id);
     const c = document.createElement('div'); c.className = 'card';
     c.style.setProperty('--pc', p.color);
-    c.innerHTML = `<div class="cPath">${p.glyph} ${p.name}</div><div class="cName">${b.name}</div>
+    c.innerHTML = `<div class="cPath">${pathIco(p)} ${p.name}</div><div class="cName">${b.name}</div>
       <div class="cRank">${r ? 'Rank ' + roman(r) + ' → ' + roman(r + 1) : 'New'}</div><div class="cDesc">${b.desc[r]}</div>`;
     tap(c, () => {
       G.boons[id] = r + 1; api.onBoon(id);
@@ -165,7 +166,7 @@ function renderGrimoire() {
     for (const pk in PATHS) {
       const owned = Object.keys(BOONS).filter(id => BOONS[id].path === pk && rank(G, id));
       const p = PATHS[pk];
-      h += `<div class="gPath" style="--pc:${p.color}">${p.glyph} ${p.name}</div>`;
+      h += `<div class="gPath" style="--pc:${p.color}">${pathIco(p)} ${p.name}</div>`;
       h += owned.length ? owned.map(id => `<div class="gBoon"><b>${BOONS[id].name} ${roman(rank(G, id))}</b> — ${BOONS[id].desc[rank(G, id) - 1]}</div>`).join('')
         : '<div class="gNone">No boons yet. Win fights and level up to choose them.</div>';
     }

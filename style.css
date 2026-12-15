@@ -62,8 +62,8 @@ body.exp .tilt { display: block; }
 /* first-person hands */
 #gun, #hand { position: fixed; bottom: 0; pointer-events: none; display: none; transition: transform 0.15s; image-rendering: pixelated; }
 #gun { right: calc(4vw + env(safe-area-inset-right)); width: min(34vh, 260px, 40vw); }
-#hand { left: calc(4vw + env(safe-area-inset-left)); width: min(26vh, 200px, 30vw); transform: translateY(50%); }
-#gun canvas, #hand canvas { width: 100%; display: block; image-rendering: pixelated; }
+#hand { left: calc(4vw + env(safe-area-inset-left)); width: min(28vh, 200px, 30vw); transform: translateY(48%); }
+#gun canvas, #hand canvas, #gun img, #hand img { width: 100%; display: block; image-rendering: pixelated; }
 #gun.kick { animation: kick 0.14s; }
 #gun.down { transform: translateY(75%); }
 #hand.up { transform: translateY(8%); filter: drop-shadow(0 0 12px #6ff7ff); }
@@ -299,3 +299,15 @@ body:not(.enc) .btn.bind { display: none !important; }
 #fade.on { opacity: 1; }
 
 #hearts { max-width: 42vw; line-height: 0; }
+
+/* icon sheet 2 */
+.willRow { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
+.willRow .ico { width: 20px; height: 20px; }
+.willRow #willBar { margin-top: 0; }
+#lvRow .ico { width: 16px; height: 16px; margin-left: 2px; }
+#btnMute .ico { width: 22px; height: 22px; display: block; margin: auto; }
+.tab { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.tab .ico { width: 18px; height: 18px; }
+.tab.close .ico { width: 20px; height: 20px; }
+.pi { width: 16px; height: 16px; vertical-align: -3px; image-rendering: pixelated; }
+.gPath .pi { width: 18px; height: 18px; }

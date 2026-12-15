@@ -34,8 +34,66 @@ const STYLES = {
 };
 const NEON = ['#ff4fa3', '#43f2ff', '#8cff5a', '#ffb43c', '#b06bff'];
 
+// Hand-drawn tiles (assets/tiles), handed in by main.js; null = paint everything in code.
+let TILES = null;
+const tintCache = {};
+const TINT = { brick: null, brown: '#c4a488', stone: null, plaster: '#9cc4bc', cream: '#e8d8b0' };
+function tile(name, tint) {
+  const key = name + (tint || '');
+  if (tintCache[key]) return tintCache[key];
+  const c = canvas(32, 32), g = c.getContext('2d');
+  g.drawImage(TILES[name], 0, 0);
+  if (tint) { g.globalCompositeOperation = 'multiply'; g.fillStyle = tint; g.fillRect(0, 0, 32, 32); g.globalCompositeOperation = 'source-over'; }
+  return (tintCache[key] = c);
+}
+function facadeTiles(len, h, style, shop, seed) {
+  const r = rng(seed), W = Math.max(8, Math.round(len * PPM)), H = Math.round(h * PPM);
+  const c = canvas(W, H), e = canvas(W, H), g = c.getContext('2d'), ge = e.getContext('2d');
+  ge.fillStyle = '#000'; ge.fillRect(0, 0, W, H);
+  const brickish = style === 'brick' || style === 'brown', tint = TINT[style], s = STYLES[style];
+  g.save(); g.translate(0, H % 32); g.fillStyle = g.createPattern(tile(brickish ? 'brick' : 'stone', tint), 'repeat'); g.fillRect(0, -32, W, H + 32); g.restore();
+  const floors = Math.floor(h / 4), cols = Math.floor(W / 32), bays = Math.max(1, Math.min(cols, Math.floor(len / 4))), off = Math.floor((cols - bays) / 2) * 32;
+  for (let f = 0; f < floors; f++) {
+    const y0 = H - (f + 1) * 32;
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, y0, W, 1);
+    for (let b = 0; b < bays; b++) {
+      const x = off + b * 32, k = r();
+      if (f === 0 && shop) {
+        if (b % 3 === 1 && bays > 2) { // door
+          g.fillStyle = '#20160f'; g.fillRect(x + 11, y0 + 10, 10, 22); g.fillStyle = '#ffdd88'; g.fillRect(x + 13, y0 + 12, 6, 6);
+          ge.fillStyle = '#b08a40'; ge.fillRect(x + 13, y0 + 12, 6, 6);
+        } else { g.drawImage(TILES.shop, x, y0); ge.drawImage(TILES['shop-glow'], x, y0); }
+        continue;
+      }
+      if (brickish) {
+        const name = k < 0.34 ? 'brick-lit' : k < 0.86 ? 'brick-dark' : 'brick-boarded';
+        g.drawImage(tile(name, tint), x, y0);
+        if (name === 'brick-lit') ge.drawImage(TILES['brick-lit-glow'], x, y0);
+      } else {
+        const wx = x + 10, wy = y0 + 9;
+        g.fillStyle = s.trim; g.fillRect(wx - 1, wy - 1, 14, 17); g.fillRect(wx - 2, wy + 15, 16, 2);
+        if (k < 0.34) { const col = '#ffcf6b'; g.fillStyle = col; g.fillRect(wx, wy, 12, 14); ge.fillStyle = col; ge.fillRect(wx, wy, 12, 14); }
+        else { g.fillStyle = '#172033'; g.fillRect(wx, wy, 12, 14); g.fillStyle = '#2c3d5c'; g.fillRect(wx + 1, wy + 1, 2, 5); }
+        g.fillStyle = s.trim; g.fillRect(wx + 5, wy, 1, 14); g.fillRect(wx, wy + 6, 12, 1);
+      }
+    }
+  }
+  if (r() < 0.4 && floors > 1 && len > 8) { // fire escape
+    const fx = off + Math.round(r() * Math.max(0, bays - 1)) * 32 + 4;
+    g.fillStyle = '#16161c';
+    for (let f = 1; f < floors; f++) { const y = H - f * 32 - 2; g.fillRect(fx, y, 24, 2); for (let i = 0; i < 24; i += 3) g.fillRect(fx + i, y - 6, 1, 6); g.fillRect(fx, y - 7, 24, 1); }
+  }
+  if (shop) { // neon sign strip
+    const neon = NEON[(r() * NEON.length) | 0], y0 = H - 32, sx = Math.round(r() * Math.max(1, W - 40)) + 4, sw = Math.min(W - 8, 18 + ((r() * 18) | 0));
+    g.fillStyle = '#100c14'; g.fillRect(sx - 2, y0 - 5, sw + 4, 5);
+    for (let i = 0; i < sw; i++) if (r() < 0.75) { g.fillStyle = neon; g.fillRect(sx + i, y0 - 4, 1, 2); ge.fillStyle = neon; ge.fillRect(sx + i, y0 - 4, 1, 3); }
+  }
+  g.fillStyle = s.trim; g.fillRect(0, 0, W, 3); g.fillStyle = shade(s.base, 1.25); g.fillRect(0, 3, W, 1);
+  return [c, e];
+}
 // One facade canvas (and matching emissive canvas) for a wall of len x h metres.
 function facade(len, h, style, shop, seed) {
+  if (TILES) return facadeTiles(len, h, style, shop, seed);
   const r = rng(seed), W = Math.max(8, Math.round(len * PPM)), H = Math.round(h * PPM);
   const c = canvas(W, H), e = canvas(W, H), g = c.getContext('2d'), ge = e.getContext('2d');
   ge.fillStyle = '#000'; ge.fillRect(0, 0, W, H);
@@ -146,6 +204,7 @@ function churchFacade() {
 }
 
 function groundTex(kind) {
+  if (TILES && TILES[kind]) return TILES[kind];
   const r = rng(kind.length * 99), c = canvas(32, 32), g = c.getContext('2d');
   if (kind === 'asphalt') {
     noiseFill(g, 32, 32, '#24232b', 0.35, r);
@@ -165,7 +224,8 @@ function groundTex(kind) {
 
 function simpleTex(w, h, fn) { const c = canvas(w, h); fn(c.getContext('2d'), w, h); return tex(c); }
 
-export function buildWorld(scene) {
+export function buildWorld(scene, tiles) {
+  TILES = tiles || null;
   const W = { colliders: [], solids: [], buildings: [], lamps: [], anim: [], props: {} };
   const lamb = (o) => new THREE.MeshLambertMaterial(o);
 
@@ -412,11 +472,6 @@ export function buildWorld(scene) {
   dumpster(-39.35, 28, false); crates(-37.6, 37, 0.8, 1.2, 1.0); barrel(-37.5, 50.5, true);
   dumpster(-38.5, 41.6, true); // haunting cover
   crates(-55, 60.8, 1.2, 0.9, 0.9); dumpster(-70, 59, true); barrel(-77, 61.3, false);
-  // laundry lines across the alley
-  for (const z of [26, 44]) for (let i = 0; i < 4; i++) {
-    const cl = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.8), lamb({ color: [0x8a2430, 0xd8d2c2, 0x24508a, 0x7a6a2a][i], side: THREE.DoubleSide }));
-    cl.position.set(-39.6 + i * 0.75, 5.4, z); scene.add(cl);
-  }
   // ---- Tanner's Yard (sealed) ---------------------------------------------------
   {
     const vatMat = lamb({ color: 0x4a3a2c }), liq = lamb({ color: 0x2a0408, emissive: 0x300008 });

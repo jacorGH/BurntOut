@@ -58,8 +58,12 @@ Keyboard for desktop testing: WASD walk, F talk. In fights: click to shoot, Spac
 Shift shield, Q flare, E gale, A/D switch cover, R reload.
 
 ## Art
-- `assets/sprites/`: hand-made sprite sheets (Cole, zombie, vampire), each with a `-glow` sheet for glowing eyes and runes, plus `sprites.json` (frame sizes). Anything without a sheet yet (ghoul, wraith, boss, NPCs) is still drawn in code.
-- `assets/icons/`: HUD icons (hearts, bullets, spells, shield, recall, lore page, card, candle, key).
+- `assets/sprites/`: hand-made sprite sheets (Cole, zombie, vampire, ghoul, wraith, Mother Sanguine, townsfolk), each with a `-glow` sheet for glowing eyes and runes, plus `sprites.json` (frame sizes). Still drawn in code: the Drowned (a tinted zombie), Count Vesper (a scaled-up vampire), Sister Agnes and Grub.
+- `assets/icons/`: 30 HUD icons (hearts, bullets, spells, shield, recall, lore page, card, candle, key, cover, reload, XP, level, will, path badges, skull, pin, sound, close, tonic, anchor, wisp, hammer, banner).
+- `assets/hud/`: Cole's first-person hands (gun idle, recoil, rune hand, shield, casting).
+- `assets/tiles/`: 32×32 wall and ground textures (brick, stone, lit/dark/boarded windows, shop front, asphalt, sidewalk).
+- Cole moves smoothly: speed eases in and out, steps are paced by distance, with bob, sway, idle breathing, a squash when he turns, footstep dust and a blob shadow.
+- The art plan with ChatGPT prompts for the next sheets lives in the "Burnt Out in Old Town — Art Plan" doc.
 
 ## Icons
 - `icons/`: app icon in every size the web app and stores need (1024 store icon, 512/192 for the manifest, 180 for iPhone home screen, 32 favicon).
@@ -69,7 +73,7 @@ Shift shield, Q flare, E gale, A/D switch cover, R reload.
 - `js/main.js`: game loop, explore mode, encounters, enemies, boss
 - `js/rpg.js`: levels, boons, lore pages, bestiary, Grimoire and boon-picker screens
 - `js/world.js`: the city (buildings, props, lamps, ward, plaza)
-- `js/sprites.js`: all pixel art, painted in code
+- `js/sprites.js`: loads the sheets, plus code-painted fallbacks
 - `js/audio.js`: synthesized sound and music
 - `vendor/`: Three.js (MIT, see `vendor/three-LICENSE.txt`), bundled so the game works offline
 
