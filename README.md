@@ -48,7 +48,29 @@ the fight plays like a light-gun arcade game: pop up, shoot, duck, shield and ca
   It never saves mid-fight, so a fight you quit is waiting where you left it. The title screen offers CONTINUE or NEW GAME
   (tap NEW GAME twice to erase the save).
 
-## Fight controls (touch)
+## Open fights (the main way to fight)
+Most fights now happen right where you stand, in the same view you explore in. The camera pulls back a little and swings
+round to look down the fight.
+- **Left thumb** moves Cole. **Tap** an enemy to shoot it (tap near one and he locks on; tap empty ground to fire that way).
+  Walls stop bullets; low cover doesn't, so you can shoot over a crate you're hiding behind.
+- **Flick** on the right side of the screen to **dodge-roll**. You can't be hit mid-roll.
+- **Cover**: stand still against something waist-high (crates, cars, dumpsters). Ground shooters hit the cover instead of you,
+  and you reload faster. Vampires on rooftops can still shoot down at you.
+- **SHIELD** raises a bubble round Cole that blocks everything, and the parry timing works as before.
+- **Red rings** under an enemy mean a swipe is coming; a **red lane** means a vampire is about to throw; a ring where you
+  stand means a ghoul is about to pounce on that spot. Step out or dodge.
+- **FLARE** and **BIND**: tap the button, then tap a target (or a spot on the ground for FLARE). **GALE** blasts everything
+  away from Cole in a full circle.
+- Walk over dropped hearts to pick them up.
+- Walk well away from an open fight to leave it (it resets and waits for you). Sealed traps (Tanner's Yard, the Iron Bridge,
+  Warehouse 9) hold you in until they're done.
+- Cole shows as a cyan outline when a car or wall stands between him and the camera.
+
+## Rail fights (set pieces)
+The first-person, behind-cover style is kept as a set piece: Mother Sanguine and Count Vesper are fought that way.
+The ring menu has **FIGHTS: OPEN / RAIL** to switch every other fight back to rail style if you prefer it.
+
+## Rail fight controls (touch)
 - **Tap** an enemy to shoot (6 rounds; headshots deal double).
 - **Hold COVER** to duck. Ducking reloads and stops thrown blood bolts.
 - **Hold SHIELD** to block anything, including melee. Raise it just as a hit lands to **PARRY**
@@ -60,7 +82,7 @@ the fight plays like a light-gun arcade game: pop up, shoot, duck, shield and ca
 - **Drag** anywhere to look around; red arrows point at threats off-screen.
 - Shoot bolts out of the air, and shoot dropped hearts to collect them.
 
-Keyboard for desktop testing: WASD walk, Q/E turn the camera, F talk. In fights: click to shoot, Space cover,
+Keyboard for desktop testing: WASD walk, Q/E turn the camera, F talk. In open fights: click to shoot, Space + direction to dodge, Shift for the shield. In fights: click to shoot, Space cover,
 Shift shield, Q flare, E gale, A/D switch cover, R reload.
 
 ## Art

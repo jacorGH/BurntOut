@@ -228,6 +228,12 @@ function drawLevel() {
 }
 const player = { pos: V3(0, 0, 46), vel: V3(), facing: 'up', heading: Math.PI, walk: 0, moving: false, turnT: 0, stopT: 0, pose: 0, poseT: 0, mesh: makeSprite(KIT.player), shadow: null };
 player.shadow = makeShadow(1.1);
+// a cyan silhouette of Cole that only shows where something (a car, a wall) stands in front of him
+{
+  const sp = player.mesh.userData.spr;
+  const gm = new THREE.MeshBasicMaterial({ map: sp.map, color: 0x6ff7ff, transparent: true, opacity: 0.45, alphaTest: 0.3, depthWrite: false, depthFunc: THREE.GreaterDepth });
+  player.ghost = new THREE.Mesh(player.mesh.geometry, gm); player.ghost.renderOrder = 20; player.mesh.add(player.ghost);
+}
 
 // NPCs
 const npcs = [
@@ -524,7 +530,7 @@ function drawHearts() {
 function drawAmmo() {
   if (!E) return;
   let h = ''; for (let i = 0; i < maxAmmo(); i++) h += `<img src="assets/icons/bullet.png" class="${i < E.ammo ? 'on' : ''}">`;
-  hud.ammo.innerHTML = h + (E.ammo === 0 ? '<b>DUCK TO RELOAD</b>' : '');
+  hud.ammo.innerHTML = h + (E.ammo === 0 ? (E.open ? '<b>RELOADING…</b>' : '<b>DUCK TO RELOAD</b>') : '');
 }
 let bannerT = 0;
 function banner(text, sub = '', time = 2.2, cls = '') {
@@ -642,7 +648,12 @@ cv.addEventListener('pointerdown', (e) => {
     }
   } else if (G.mode === 'encounter') {
     if (e.button === 2) return;
-    aims.set(e.pointerId, { x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, moved: false });
+    if (E && E.open && e.pointerType !== 'mouse' && e.clientX < innerWidth * 0.42 && stick.id === null) { // left thumb moves, as when exploring
+      stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; stick.x = stick.y = 0;
+      $('stick').style.display = 'block'; $('stick').style.left = e.clientX + 'px'; $('stick').style.top = e.clientY + 'px';
+      $('knob').style.transform = 'translate(-50%,-50%)'; return;
+    }
+    aims.set(e.pointerId, { x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, t0: performance.now() });
   } else if (G.mode === 'dialog') advanceDialog();
 });
 // Encounter touches: a tap fires exactly where the finger went down; a drag turns your view.
@@ -662,7 +673,7 @@ const LOOK_SENS = 0.0048, TAP_SLOP = 12;
 function aimMove(e) {
   const a = aims.get(e.pointerId); if (!a || !E) return;
   if (!a.moved && Math.hypot(e.clientX - a.x0, e.clientY - a.y0) > TAP_SLOP) { a.moved = true; a.lx = e.clientX; a.ly = e.clientY; }
-  if (a.moved && !E.rail) {
+  if (a.moved && !E.rail && !E.open) {
     E.yaw = clamp(E.yaw + (e.clientX - a.lx) * LOOK_SENS, -1.45, 1.45);
     E.pitch = clamp(E.pitch - (e.clientY - a.ly) * LOOK_SENS, -0.35, 0.5);
   }
@@ -671,6 +682,11 @@ function aimMove(e) {
 function aimEnd(e, cancel) {
   const a = aims.get(e.pointerId); if (!a) return;
   aims.delete(e.pointerId);
+  if (!cancel && E && E.open && G.mode === 'encounter' && a.moved) { // a quick flick dodges that way
+    const dx = a.lx - a.x0, dy = a.ly - a.y0;
+    if (Math.hypot(dx, dy) > 36 && performance.now() - a.t0 < 380) dodge(dx, dy);
+    return;
+  }
   if (cancel || a.moved || !E || G.mode !== 'encounter') return;
   if (E.flareArmed) castFlare(a.x0, a.y0); else if (E.bindArmed) castBind(a.x0, a.y0); else shoot(a.x0, a.y0);
 }
@@ -781,7 +797,7 @@ function segHitsBox(a, b, bx, pad) {
   return true;
 }
 function updateBuildingFade(dt) {
-  const exploring = !E && (G.mode === 'explore' || G.mode === 'dialog' || G.mode === 'menu' || G.mode === 'transition' || G.mode === 'pick');
+  const exploring = (E && E.open) || !E && (G.mode === 'explore' || G.mode === 'dialog' || G.mode === 'menu' || G.mode === 'transition' || G.mode === 'pick');
   const head = V3(player.pos.x, 1.0, player.pos.z), cam = camera.position;
   for (const b of W.buildings) {
     const u = b.userData;
@@ -910,8 +926,9 @@ function updateExplore(dt) {
     if (G.cleared[k]) continue;
     if (k === 'C' && W.props.gate.active) continue;
     if (k === 'D' && !G.act2) continue;
-    const r = ZONES[k].rect, p = player.pos;
-    if (p.x > r[0] && p.x < r[1] && p.z > r[2] && p.z < r[3]) { startEncounter(k); return; }
+    const r = ZONES[k].rect, p = player.pos, inside = p.x > r[0] && p.x < r[1] && p.z > r[2] && p.z < r[3];
+    if (G.zoneSkip === k) { if (!inside) G.zoneSkip = null; continue; }
+    if (inside) { startEncounter(k); return; }
   }
   curInteract = nearestInteract();
   const lab = curInteract ? curInteract.label : '';
@@ -968,6 +985,7 @@ function updatePlayerSprite(dt) {
   if (!player.moving && !COLE6) { const br = Math.sin(G.t * 2.4) * 0.012; sy += br; sx -= br * 0.5; } // breathing (the v2 sheet draws its own)
   if (player.turnT > 0) { player.turnT -= dt; sx *= 0.72 + 0.28 * (1 - Math.max(0, player.turnT) / 0.12); } // quick turn squash
   if (player.stopT > 0) { player.stopT -= dt; const k = Math.max(0, player.stopT) / 0.18; sy *= 1 - 0.05 * k; sx *= 1 + 0.04 * k; } // settle on stop
+  if (E && E.open && E.inCover) sy *= 0.84; // crouched behind cover
   m.scale.set(sx, sy, 1);
   if (COLE6) {
     const base = player.facing === 'down' ? 0 : player.facing === 'up' ? 6 : 12;
@@ -1008,7 +1026,8 @@ function updateCamAnim(dt) {
 }
 function setFov(enc) {
   const a = camera.aspect;
-  if (enc) { const h = 74 * Math.PI / 180; camera.fov = clamp(2 * Math.atan(Math.tan(h / 2) / a) * 180 / Math.PI, 34, 78); }
+  if (enc === 'open') camera.fov = a < 1 ? 64 : 46;
+  else if (enc) { const h = 74 * Math.PI / 180; camera.fov = clamp(2 * Math.atan(Math.tan(h / 2) / a) * 180 / Math.PI, 34, 78); }
   else camera.fov = a < 1 ? 52 : 36;
   camera.updateProjectionMatrix();
 }
@@ -1030,16 +1049,20 @@ for (const k in ENC) ENC[k].stages.forEach(st => {
   sortCovers(st);
 });
 
-function startEncounter(key) {
-  const def = ENC[key];
-  G.mode = 'transition';
-  $('stick').style.display = 'none'; stick.id = null; stick.x = stick.y = 0;
-  E = {
+function newEncounterState(key, def) {
+  return {
     key, def, stageI: 0, waveI: -1, coverI: 0, ammo: maxAmmo(), recall: recallMax(), slow: 0, recallT: 0, combo: 0, popY: 1.86, duckY: 0.84, eye: 1.86,
     ducked: false, duckT: 0, shieldOn: false, shieldT: 0, shieldBroken: 0, flareArmed: false, pending: [], waveT: 0,
     shift: null, rail: null, startT: G.t, shots: 0, hits: 0, heads: 0, parries: 0, taken: 0, kills: 0,
     shake: 0, yaw: 0, pitch: 0, ended: false, anchorPhase: false, boss: null, firstFight: !Object.values(G.cleared).some(Boolean), tutStep: 0, tutT: 0,
   };
+}
+function startEncounter(key) {
+  if (isOpenFight(key)) { startOpenEncounter(key); return; }
+  const def = ENC[key];
+  G.mode = 'transition';
+  $('stick').style.display = 'none'; stick.id = null; stick.x = stick.y = 0;
+  E = newEncounterState(key, def);
   player.mesh.visible = false; $('area').classList.remove('show');
   sfx.ambush(); music(true);
   banner('AMBUSH!', def.name, 2.0, 'red');
@@ -1051,9 +1074,10 @@ function startEncounter(key) {
   animateCam(p, q, 1.4, () => { G.mode = 'encounter'; startWave(0); updateCoverButtons(); });
   drawAmmo();
 }
-function stage() { return E.def.stages[E.stageI]; }
+function stage() { return E.open ? E.os : E.def.stages[E.stageI]; }
 function cover() { return stage().covers[E.coverI]; }
 function coverPos() { // current ground position of the player (handles shifting)
+  if (E.open) return V3(player.pos.x, 0, player.pos.z);
   if (E.shift) return E.shift.pos; const c = cover(); return V3(c.p[0], 0, c.p[1]);
 }
 function startWave(i) {
@@ -1068,7 +1092,7 @@ function startWave(i) {
   E.pending = w.map(e => ({ type: e[0], a: e[1], b: e[2], at: e[3] || 0 }));
 }
 function updateCoverButtons() {
-  const n = stage().covers.length, show = G.mode === 'encounter' && !E.rail;
+  const n = stage().covers.length, show = G.mode === 'encounter' && !E.rail && !E.open;
   $('btnL').style.display = show && E.coverI > 0 ? 'flex' : 'none';
   $('btnR').style.display = show && E.coverI < n - 1 ? 'flex' : 'none';
 }
@@ -1132,6 +1156,7 @@ function pickAt(x, y, extra = []) {
 function isTarget(h) { const u = h && h.object.userData; return !!(u && (u.enemy || u.bolt || u.drop || u.anchor)); }
 
 function shoot(x, y) {
+  if (E.open) { shootOpen(x, y); return; }
   if (!canShoot()) {
     if (E.ducked && !E.shift) hint('Release COVER to pop up and shoot', 1.2);
     return;
@@ -1164,7 +1189,7 @@ function shoot(x, y) {
 }
 function manualReload() {
   if (!E || G.mode !== 'encounter' || E.ammo === maxAmmo() || E.reloadT > 0) return;
-  E.reloadT = rk('loader') ? 0.45 : 1.0; hint('Reloading…', 1);
+  E.reloadT = rk('loader') ? 0.45 : 1.0; drawAmmo(); if (!E.open) hint('Reloading…', 1);
 }
 
 // ----- magic
@@ -1183,9 +1208,10 @@ function armBind() {
 }
 function castBind(x, y) {
   if (!E || !E.bindArmed || E.shift || E.rail) return;
-  if (E.ducked) { hint('Pop up to BIND', 1.2); return; }
+  if (E.ducked && !E.open) { hint('Pop up to BIND', 1.2); return; }
   let h = pickAt(x, y);
-  if (!(h && h.object.userData.enemy)) {
+  if (E.open) { const tg = openTarget(x, y, true); h = tg ? tg.h : null; if (h) faceToward(h.point, 0.4); }
+  else if (!(h && h.object.userData.enemy)) {
     for (let i = 0; i < 12 && !(h && h.object.userData.enemy); i++) { const a = i / 12 * Math.PI * 2, r = i < 6 ? 18 : 34; const h2 = pickAt(x + Math.cos(a) * r, y + Math.sin(a) * r); if (h2 && h2.object.userData.enemy) h = h2; }
   }
   if (!(h && h.object.userData.enemy)) { hint('BIND needs an enemy', 1); return; }
@@ -1200,13 +1226,22 @@ function castBind(x, y) {
 const fireballs = [];
 function castFlare(x, y) {
   if (!E || !E.flareArmed || G.will < flareCost() || E.shift || E.rail) return;
-  if (E.ducked) { hint('Pop up to throw FLARE', 1.2); return; }
+  if (E.ducked && !E.open) { hint('Pop up to throw FLARE', 1.2); return; }
+  let target, start;
+  if (E.open) { // thrown from Cole's hand at whatever you tapped, or at that spot on the ground
+    const tg = openTarget(x, y); target = tg ? tg.point : groundAt(x, y, 0.3);
+    if (!target) return;
+    const dir = V3(target.x - player.pos.x, 0, target.z - player.pos.z).normalize();
+    start = V3(player.pos.x, 1.3, player.pos.z).addScaledVector(dir, 0.6); faceToward(target, 0.5);
+    if (COLE6 && player.facing === 'down') { player.pose = 23; player.poseT = 0.4; }
+  }
   E.flareArmed = false; $('btnFlare').classList.remove('armed');
   G.will -= flareCost(); sfx.flare();
-  const h = pickAt(x, y);
-  let target;
-  if (h) target = h.point.clone(); else { raycaster.setFromCamera(ndc, camera); target = raycaster.ray.at(30, V3()); }
-  const start = camera.position.clone().add(V3(0, -0.35, 0)).addScaledVector(raycaster.ray.direction, 0.6);
+  if (!E.open) {
+    const h = pickAt(x, y);
+    if (h) target = h.point.clone(); else { raycaster.setFromCamera(ndc, camera); target = raycaster.ray.at(30, V3()); }
+    start = camera.position.clone().add(V3(0, -0.35, 0)).addScaledVector(raycaster.ray.direction, 0.6);
+  }
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: W.fireTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
   s.scale.set(1.1, 1.1, 1); s.position.copy(start); scene.add(s);
   const vel = target.clone().sub(start).normalize().multiplyScalar(30);
@@ -1243,6 +1278,22 @@ function castGale() {
   if (E.shift || E.rail) return;
   G.will -= 25; sfx.gale();
   $('galeFx').classList.remove('go'); void $('galeFx').offsetWidth; $('galeFx').classList.add('go');
+  if (E.open) { // a ring of force all round Cole
+    const me = coverPos(), R = 6.5;
+    for (const e of enemies) {
+      if (e.dead) continue;
+      const d = V3(e.pos.x - me.x, 0, e.pos.z - me.z), L = d.length();
+      if (L > R) continue;
+      if (e.type === 'boss') { e.stagger = 1.4; e.state = 'stagger'; continue; }
+      if (e.perch) { damageEnemy(e, 'gale', 0.5, e.mesh.position.clone().setY(e.pos.y + 1.2)); continue; }
+      if (L < 1e-3) d.set(1, 0, 0);
+      e.knock = d.normalize().multiplyScalar(5.5); e.stun = rk('cyclone') ? 2.8 : 1.4; e.state = 'stun'; e.jumpY = 0;
+      damageEnemy(e, 'gale', 0.5, e.mesh.position.clone().setY(1.2));
+    }
+    for (const b of bolts.slice()) if (!b.reflected && b.pos.distanceTo(V3(me.x, 1, me.z)) < R) destroyBolt(b, true);
+    for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2; burst(V3(me.x + Math.sin(a) * 1.2, rand(0.3, 1.6), me.z + Math.cos(a) * 1.2), 0xb0f0ff, 1, 9, 0.5, 0, 0.5); }
+    bubbleFlash(); return;
+  }
   const me = coverPos(), fwd = V3(cover().l[0] - me.x, 0, cover().l[1] - me.z).normalize();
   for (const e of enemies) {
     if (e.dead) continue;
@@ -1282,7 +1333,8 @@ function spawnEnemy(type, a, b, opts = {}) {
     e.state = 'appear'; e.opacity = 0; e.throws = 0;
   } else {
     e.pos.set(a, 0, b);
-    if (type === 'ghoul') pickGhoulWaypoint(e);
+    if (type === 'ghoul') { if (E && E.open) { e.state = 'approach'; e.leapCD = rand(1.5, 3); } else pickGhoulWaypoint(e); }
+    if (E && E.open && (type === 'zombie' || type === 'drowned')) e.spd = 1.35; // a touch quicker when you can run
     if (type === 'wraith') { e.opacity = 0.72; e.pos.y = 0.5; }
     if (type === 'zombie' && Math.random() < 0.5) sfx.groan();
     if (type === 'ghoul') sfx.shriek();
@@ -1303,9 +1355,10 @@ function pickGhoulWaypoint(e) {
   e.wp = o.p.clone().addScaledVector(away, 1.6); e.state = 'dash';
   e.dashFrom = e.pos.clone(); e.dashLen = e.pos.distanceTo(e.wp);
 }
-function fwdOf() { const me = coverPos(), c = cover(); return V3(c.l[0] - me.x, 0, c.l[1] - me.z).normalize(); }
+function fwdOf() { if (E.open) return V3(Math.sin(player.heading), 0, Math.cos(player.heading)); const me = coverPos(), c = cover(); return V3(c.l[0] - me.x, 0, c.l[1] - me.z).normalize(); }
 // How far in front of you the far edge of your cover is (so melee enemies stand just past it).
 function reachDist() {
+  if (E.open) return 1.05;
   const c = cover(); if (c._reach) return c._reach;
   const me = V3(c.p[0], 0, c.p[1]), f = V3(c.l[0] - c.p[0], 0, c.l[1] - c.p[1]).normalize();
   let best = null;
@@ -1324,6 +1377,11 @@ function reachDist() {
   return c._reach;
 }
 function meleeSpot(e) {
+  if (E.open) { // close in on Cole from whichever side they're on, spread out a little
+    const me = coverPos(), d = e.pos.clone().sub(me).setY(0); if (d.lengthSq() < 1e-4) d.set(1, 0, 0);
+    if (e.slotA === undefined) e.slotA = rand(-0.6, 0.6);
+    return me.clone().add(d.normalize().applyAxisAngle(V3(0, 1, 0), e.slotA).multiplyScalar(1.05));
+  }
   const me = coverPos(), c = cover();
   const f = V3(c.l[0] - me.x, 0, c.l[1] - me.z).normalize();
   const side = V3(-f.z, 0, f.x);
@@ -1394,6 +1452,11 @@ function killEnemy(e, head) {
 }
 function removeEnemy(e) { scene.remove(e.mesh); if (e.shadow) scene.remove(e.shadow); e.mesh.material.dispose(); enemies.splice(enemies.indexOf(e), 1); }
 
+// sprites stand upright facing the first-person camera, or lean back like Cole's in the open view
+function faceCam(m, e) {
+  if (E && E.open) { m.rotation.order = 'YXZ'; m.rotation.set(-expTilt * 0.85, camYawS, 0); }
+  else { m.rotation.order = 'XYZ'; m.rotation.set(0, Math.atan2(camera.position.x - e.pos.x, camera.position.z - e.pos.z), 0); }
+}
 function updateEnemy(e, dt) {
   const m = e.mesh;
   if (e.dead) {
@@ -1406,7 +1469,7 @@ function updateEnemy(e, dt) {
   e.t += dt; e.anim += dt;
   if (e.flash > 0) { e.flash -= dt; m.material.color.setScalar(4); } else m.material.color.copy(e.tint);
   if (e.hurtT > 0) e.hurtT -= dt;
-  const face = () => m.rotation.set(0, Math.atan2(camera.position.x - e.pos.x, camera.position.z - e.pos.z), 0);
+  const face = () => faceCam(m, e);
   if (e.bound > 0) { // chained by BIND
     e.bound -= dt; if (e.flash <= 0) m.material.color.setRGB(0.6, 1.5, 1.8);
     if (Math.random() < 0.35) burst(m.position.clone().setY(e.pos.y + rand(0.3, 1.8)), 0x6ff7ff, 1, 0.6, 0.3, 0, 0.4);
@@ -1423,12 +1486,33 @@ function updateEnemy(e, dt) {
   const me = coverPos();
   const st = e.st;
   let frame = Math.floor(e.anim * (e.type === 'ghoul' ? 9 : 3)) % 2;
+  if (E && E.open && e.type === 'ghoul' && !e.knock) { // ghouls pounce: a red ring marks where they'll land
+    if (e.state === 'approach') {
+      e.leapCD -= dt; const dd = e.pos.distanceTo(me);
+      if (e.leapCD <= 0 && dd > 3.5 && dd < 8.5) { e.state = 'crouch'; e.t = 0; e.leapFrom = e.pos.clone(); e.leapTo = V3(player.pos.x, 0, player.pos.z); teleRing(e.leapTo, 1.4, 0.55); }
+    }
+    if (e.state === 'crouch') { setFrame(m, 5, false); m.position.set(e.pos.x, 0.04, e.pos.z); faceCam(m, e); if (e.t > 0.55) { e.state = 'leap'; e.t = 0; sfx.shriek(); } return; }
+    if (e.state === 'leap') {
+      const k = Math.min(1, e.t / 0.42);
+      e.pos.x = lerp(e.leapFrom.x, e.leapTo.x, k); e.pos.z = lerp(e.leapFrom.z, e.leapTo.z, k); e.jumpY = Math.sin(k * Math.PI) * 1.7;
+      if (k >= 1) {
+        e.jumpY = 0; e.state = 'approach'; e.leapCD = rand(3, 5); burst(V3(e.pos.x, 0.2, e.pos.z), 0x5a5048, 14, 3, 2, 4, 0.5); sfx.hit();
+        const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+        if (d < 1.4) {
+          if (E.shieldOn) { sfx.block(); bubbleFlash(); G.will = Math.max(0, G.will - 10); e.knock = e.pos.clone().sub(coverPos()).setY(0).normalize().multiplyScalar(5); e.stun = 1.4; e.state = 'stun'; floatText(e.mesh.position.clone().setY(2), 'BLOCKED', 'shield'); }
+          else if (E.ifr > 0) floatText(V3(player.pos.x, 2.2, player.pos.z), 'DODGED', 'shield');
+          else hurtPlayer(e.st.melee);
+        }
+      }
+      setFrame(m, 6, false); m.position.set(e.pos.x, e.jumpY + 0.04, e.pos.z); faceCam(m, e); return;
+    }
+  }
   if (e.knock) { const k = e.knock.clone().multiplyScalar(dt * 5); moveCircle(e.pos, k.x, k.z, 0.32, true); e.knock.multiplyScalar(1 - dt * 5); if (e.knock.length() < 0.1) e.knock = null; }
   if (e.type === 'zombie' || e.type === 'drowned' || e.type === 'wraith' || (e.type === 'ghoul' && (e.state === 'approach' || e.state === 'windup' || e.state === 'strike' || e.state === 'stun'))) {
     if (e.state === 'stun') { e.stun -= dt; frame = 4; if (e.stun <= 0) e.state = e.type === 'ghoul' ? 'approach' : 'walk'; }
     else if (e.state === 'walk' || e.state === 'approach') {
       const spot = meleeSpot(e);
-      const L = stepToward(e, spot, st.speed * (e.type === 'ghoul' ? 1 : 1), dt);
+      const L = stepToward(e, spot, st.speed * (e.spd || 1), dt);
       if (e.type === 'zombie' && Math.random() < dt * 0.15) sfx.groan();
       if (e.type === 'drowned' && e.pos.distanceTo(me) > 5.5) {
         e.spitCD = (e.spitCD ?? rand(1.5, 3.5)) - dt;
@@ -1462,7 +1546,7 @@ function updateEnemy(e, dt) {
   if (e.state !== 'hide' && !m.material.depthTest) { m.material.depthTest = true; m.renderOrder = 0; }
   setFrame(m, frame, false);
   m.position.set(e.pos.x, e.pos.y + e.jumpY + 0.04, e.pos.z);
-  m.rotation.set(0, Math.atan2(camera.position.x - e.pos.x, camera.position.z - e.pos.z), 0);
+  faceCam(m, e);
   if (e.type !== 'wraith' && e.type !== 'vampire') m.material.opacity = 1;
   m.visible = e.type === 'vampire' ? m.visible : true;
 }
@@ -1473,6 +1557,7 @@ function offScreen(p) {
 }
 function onWindup(e) {
   if (!E) return;
+  if (E.open) { teleRing(e.pos, 1.55, e.st.windup + 0.05, e); if (offScreen(e.mesh.position.clone().setY(1.2))) e.t = -0.3; return; }
   if (offScreen(e.mesh.position.clone().setY(1.2))) {
     e.t = -0.4; // a little extra time to turn when the hit comes from off-screen
     if (rk('sense')) { E.slow = Math.max(E.slow, 1.1); sfx.parry(); hint('HUNTER\'S SENSE — turn and face it!', 1.2); }
@@ -1501,6 +1586,18 @@ function unstick(e, dt) {
 // If a wave goes quiet (no kills for a while), drag the stragglers back where you can see them.
 function pullStragglers(alive) {
   const me = coverPos(), f = fwdOf(), side = V3(-f.z, 0, f.x);
+  if (E.open) { // bring them back into the fight around Cole
+    let n = 0;
+    for (const e of alive) {
+      if (e.type === 'boss' || e.type === 'vampire') continue;
+      for (let k = 0; k < 16; k++) {
+        const a = rand(0, Math.PI * 2), r = rand(8, 11), p = me.clone().add(V3(Math.sin(a) * r, 0, Math.cos(a) * r));
+        if (!blocked(p.x, p.z, 0.4, true) && !bulletBlock(V3(me.x, 1.2, me.z), V3(p.x, 1.2, p.z))) { burst(e.mesh.position.clone().setY(1), 0x403050, 10, 2, 2, 2, 0.6); e.pos.x = p.x; e.pos.z = p.z; e.knock = null; e.state = e.type === 'ghoul' ? 'approach' : 'walk'; e.cool = 0.8; n++; break; }
+      }
+    }
+    if (n) { hint('The last of them comes out of hiding…', 2.5); sfx.mist(); }
+    return;
+  }
   let n = 0;
   for (const e of alive) {
     if (e.type === 'boss') continue;
@@ -1521,6 +1618,12 @@ function pullStragglers(alive) {
   if (n) { hint('The last of them comes out of hiding…', 2.5); sfx.mist(); }
 }
 function meleeHit(e) {
+  if (E.open) {
+    const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+    if (d > 2.0) return; // you stepped out of reach
+    if (E.ifr > 0 && !E.shieldOn) { floatText(V3(player.pos.x, 2.2, player.pos.z), 'DODGED', 'shield'); return; }
+    if (E.shieldOn) bubbleFlash();
+  }
   if (E.shieldOn) {
     sfx.block(); shieldFlash(); G.will = Math.max(0, G.will - 10);
     const away = e.pos.clone().sub(coverPos()).setY(0).normalize();
@@ -1536,7 +1639,7 @@ function updateVampire(e, dt) {
   const m = e.mesh;
   e.frame = 0;
   if (e.state === 'appear') { e.opacity = Math.min(1, e.t / 0.5); if (e.t > 0.5) { e.state = 'idle'; e.t = 0; } }
-  else if (e.state === 'idle') { e.frame = Math.floor(e.anim * 2) % 2; if (e.t > rand(0.4, 0.9)) { e.state = 'windup'; e.t = 0; } }
+  else if (e.state === 'idle') { e.frame = Math.floor(e.anim * 2) % 2; if (e.t > rand(0.4, 0.9)) { e.state = 'windup'; e.t = 0; if (E && E.open) teleLane(V3(e.pos.x, 0, e.pos.z), V3(player.pos.x, 0, player.pos.z), 0.6, 0.8); } }
   else if (e.state === 'windup') { e.frame = 2; if (e.t > 0.8) { e.state = 'throw'; e.t = 0; fireBolt(e, e.mesh.position.clone().add(V3(0, 1.85, 0))); e.throws++; } }
   else if (e.state === 'throw') { e.frame = 3; if (e.t > 0.35) { e.t = 0; e.state = e.throws >= (2 + (Math.random() * 2 | 0)) ? 'vanish' : 'idle'; } }
   else if (e.state === 'vanish') {
@@ -1560,15 +1663,49 @@ function fireBolt(owner, from, opts = {}) {
   const core = new THREE.Sprite(glowMat(0xffd0d8, 1)); core.scale.setScalar(big ? 0.8 : 0.3); s.add(core); core.scale.set(big ? 0.4 : 0.35, big ? 0.4 : 0.35, 1);
   const hit = new THREE.Mesh(new THREE.SphereGeometry(big ? 0.9 : 0.45, 6, 4), new THREE.MeshBasicMaterial({ visible: false }));
   hit.position.copy(from); scene.add(hit);
-  const target = eyePos().add(V3(rand(-0.25, 0.25), rand(-0.2, 0.1), rand(-0.25, 0.25)));
-  if (E && E.ducked) target.y = E.popY;
-  if (opts.spread) target.addScaledVector(V3().setFromMatrixColumn(camera.matrixWorld, 0), opts.spread);
+  let target;
+  if (E && E.open) { // aimed at Cole; low when he's crouched in cover, so the cover takes it
+    target = V3(player.pos.x + rand(-0.2, 0.2), E.inCover ? 0.55 : 1.05, player.pos.z + rand(-0.2, 0.2));
+    if (opts.spread) { const d = target.clone().sub(from).setY(0).normalize(); target.add(V3(-d.z, 0, d.x).multiplyScalar(opts.spread * 1.6)); }
+  } else {
+    target = eyePos().add(V3(rand(-0.25, 0.25), rand(-0.2, 0.1), rand(-0.25, 0.25)));
+    if (E && E.ducked) target.y = E.popY;
+    if (opts.spread) target.addScaledVector(V3().setFromMatrixColumn(camera.matrixWorld, 0), opts.spread);
+  }
   const speed = opts.speed || (big ? 6.5 : 8.5);
   const b = { s, hit, owner, pos: from.clone(), vel: target.clone().sub(from).normalize().multiplyScalar(speed), lance: big, hp: big ? 3 : 1,
     reflected: false, life: 6, dmg: big ? 4 : 1, warned: false };
   hit.userData.bolt = b;
   bolts.push(b); if (!opts.quiet) sfx.bolt();
   return b;
+}
+function shieldBolt(b) {
+  if (G.t - E.shieldT < parryWindow(b.lance, b.owner)) { // parry!
+    b.reflected = true; b.vel.multiplyScalar(-2.2); b.s.material.color.setHex(0x60e8ff); E.parries++;
+    sfx.parry(); shieldFlash(true); bubbleFlash(true); fx('shield', b.pos, 1.5, 0.35, true); banner('PARRY!', '', 0.7, 'cyan'); G.will = Math.min(G.maxWill, G.will + 10);
+    if (rk('bloodprice')) { G.hearts = Math.min(G.maxHearts, G.hearts + 1); drawHearts(); }
+  } else if (rk('mirror') && !b.lance) { sfx.block(); shieldFlash(); bubbleFlash(); G.will = Math.max(0, G.will - 8); b.reflected = true; b.mirror = true; b.vel.multiplyScalar(-1.6); b.s.material.color.setHex(0x90c0ff); }
+  else { sfx.block(); shieldFlash(); bubbleFlash(); fx('shield', b.pos, 1.1, 0.3, true); G.will = Math.max(0, G.will - (b.lance ? 30 : 8)); destroyBolt(b, true); }
+}
+function boltInWorld(p) {
+  for (const c of W.colliders) if (!c.off && !c.thin && p.y < (c.h ?? 3) && p.x > c.x0 && p.x < c.x1 && p.z > c.z0 && p.z < c.z1) return true;
+  return false;
+}
+// open fights: bolts fly at Cole, crash into walls and cover, and are caught by the shield bubble; returns how close a hit is (0..1)
+function openBolt(b, dt) {
+  b.age = (b.age || 0) + dt;
+  if (b.pos.y < 0.05 || (b.age > 0.3 && boltInWorld(b.pos))) { burst(b.pos, 0xff6070, 8, 2.5, 1.5, 6, 0.4); if (Math.random() < 0.4) sfx.ricochet(); destroyBolt(b, false); return 0; }
+  const pc = V3(player.pos.x, E.inCover ? 0.55 : 1.0, player.pos.z), d = b.pos.distanceTo(pc);
+  const rad = E.shieldOn ? 1.3 : 0.6;
+  if (d < rad) {
+    if (E.shieldOn) shieldBolt(b);
+    else if (E.ifr > 0) { if (!b.dodged) { b.dodged = true; floatText(V3(player.pos.x, 2.2, player.pos.z), 'DODGED', 'shield'); } }
+    else { hurtPlayer(b.dmg); destroyBolt(b, true); }
+    return 0;
+  }
+  const closing = b.vel.dot(pc.clone().sub(b.pos).normalize());
+  if (closing <= 0) return 0;
+  const tti = d / b.vel.length(); return tti < 0.9 ? 1 - tti / 0.9 : 0;
 }
 function destroyBolt(b, pop) {
   if (b.lance && pop && b.hp > 1) { b.hp--; burst(b.pos, 0xff4060, 8, 3, 1, 0, 0.4); return; }
@@ -1593,6 +1730,7 @@ function updateBolts(dt) {
       continue;
     }
     if (!E || G.mode !== 'encounter') continue;
+    if (E.open) { danger = Math.max(danger, openBolt(b, dt)); continue; }
     const eye = camera.position, to = eye.clone().sub(b.pos);
     const tti = to.length() / b.vel.length();
     if (tti < 0.9) danger = Math.max(danger, 1 - tti / 0.9);
@@ -1600,14 +1738,8 @@ function updateBolts(dt) {
     if (to.dot(b.vel) <= 0 || to.length() < 0.6) {
       const lateral = to.length();
       if (lateral > 1.6) { continue; } // flew past (player shifted)
-      if (E.shieldOn) {
-        if (G.t - E.shieldT < parryWindow(b.lance, b.owner)) { // parry!
-          b.reflected = true; b.vel.multiplyScalar(-2.2); b.s.material.color.setHex(0x60e8ff); E.parries++;
-          sfx.parry(); shieldFlash(true); fx('shield', b.pos, 1.5, 0.35, true); banner('PARRY!', '', 0.7, 'cyan'); G.will = Math.min(G.maxWill, G.will + 10);
-          if (rk('bloodprice')) { G.hearts = Math.min(G.maxHearts, G.hearts + 1); drawHearts(); }
-        } else if (rk('mirror') && !b.lance) { sfx.block(); shieldFlash(); G.will = Math.max(0, G.will - 8); b.reflected = true; b.mirror = true; b.vel.multiplyScalar(-1.6); b.s.material.color.setHex(0x90c0ff); }
-        else { sfx.block(); shieldFlash(); fx('shield', b.pos, 1.1, 0.3, true); G.will = Math.max(0, G.will - (b.lance ? 30 : 8)); destroyBolt(b, true); }
-      } else if (E.ducked && !b.lance) {
+      if (E.shieldOn) shieldBolt(b);
+      else if (E.ducked && !b.lance) {
         burst(b.pos, 0xff6070, 10, 3, 2, 6, 0.5); sfx.ricochet(); destroyBolt(b, false);
       } else { hurtPlayer(b.dmg); destroyBolt(b, true); }
     }
@@ -1620,7 +1752,7 @@ function spawnDrop(p) {
   const s = new THREE.Sprite(glowMat(0xff5070, 1)); s.scale.setScalar(0.9); s.position.copy(p); scene.add(s);
   const hit = new THREE.Mesh(new THREE.SphereGeometry(0.6, 6, 4), new THREE.MeshBasicMaterial({ visible: false })); hit.position.copy(p); scene.add(hit);
   const d = { s, hit, pos: p.clone(), life: 7 }; hit.userData.drop = d; drops.push(d);
-  floatText(p.clone().setY(p.y + 0.6), 'SHOOT THE HEART', 'heal');
+  floatText(p.clone().setY(p.y + 0.6), E && E.open ? 'GRAB THE HEART' : 'SHOOT THE HEART', 'heal');
 }
 function collectDrop(d) {
   G.hearts = Math.min(G.maxHearts, G.hearts + (knows('ledger') ? 4 : 2)); drawHearts(); sfx.pickup();
@@ -1729,6 +1861,7 @@ function bossDeath(e) {
 // ----- player damage
 function hurtPlayer(n) {
   if (G.mode !== 'encounter') return;
+  if (E.open) { if (E.ifr > 0) return; E.ifr = 0.7; if (COLE6) { player.pose = 22; player.poseT = 0.3; } }
   G.hearts -= n; E.taken += n; E.combo = 0; drawHearts(); sfx.hurt();
   hud.dmg.classList.remove('hit'); void hud.dmg.offsetWidth; hud.dmg.classList.add('hit');
   E.shake = 0.4;
@@ -1746,6 +1879,7 @@ function retryEncounter() {
   clearCombat();
   G.hearts = G.maxHearts; G.will = G.maxWill; drawHearts();
   const k = E.key; resetAnchor(k);
+  if (E.open && E.startPos) player.pos.copy(E.startPos);
   const p = V3(), q = new THREE.Quaternion(); exploreCamTarget(p, q); camera.position.copy(p); camera.quaternion.copy(q);
   E = null; startEncounter(k);
 }
@@ -1761,6 +1895,260 @@ function clearCombat() {
   for (const f of fireballs) scene.remove(f.s); fireballs.length = 0;
   $('bossBar').classList.remove('show'); $('danger').style.opacity = 0;
   hideThreats(); aims.clear(); document.body.classList.remove('slowmo');
+  clearTeles(); for (const t of tracers.slice()) { scene.remove(t.l); } tracers.length = 0;
+  shieldBubble.visible = false; coverMark.visible = false; document.body.classList.remove('open');
+  if (E && E.zoneHidden) { const z = E.zoneHidden; z.sig.visible = z.pillar.visible = true; if (z.pillar.userData.wisp) z.pillar.userData.wisp.visible = true; E.zoneHidden = null; }
+}
+
+// ================================================================ OPEN COMBAT
+// Fights happen where you stand: you keep moving Cole in the street, tap enemies to shoot, swipe to dodge,
+// hug cover to duck ground fire, and raise the shield bubble to block and parry. The first-person rail fights
+// stay as set pieces (the two bosses for now), and the ring menu can switch every fight back to rail style.
+const RAIL_SET = new Set(['C', 'D']);
+let fightStyle = (() => { try { return localStorage.getItem('burnt-out.fightStyle') || 'open'; } catch (e) { return 'open'; } })();
+function setFightStyle(s) { fightStyle = s; try { localStorage.setItem('burnt-out.fightStyle', s); } catch (e) { } }
+function isOpenFight(key) { return fightStyle === 'open' && !RAIL_SET.has(key); }
+const OPEN_OFF = { y: 10.6, d: 11.6, ahead: 5.5 };
+const OPEN_SPEED = 4.4, DODGE_DIST = 4.2, DODGE_TIME = 0.26;
+
+function openArena(def) {
+  const pts = [[player.pos.x, player.pos.z]];
+  for (const st of def.stages) {
+    for (const c of st.covers) pts.push([c.p[0], c.p[1]]);
+    for (const w of st.waves) if (Array.isArray(w)) for (const s of w) if (s[0] !== 'vampire' && s[0] !== 'boss') pts.push([s[1], s[2]]);
+  }
+  if (def.anchor) { const a = ANCHORS[def.anchor]; pts.push([a.pos.x, a.pos.z]); }
+  const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
+  return { x0: Math.min(...xs) - 4, x1: Math.max(...xs) + 4, z0: Math.min(...zs) - 4, z1: Math.max(...zs) + 4 };
+}
+function startOpenEncounter(key) {
+  const def = ENC[key], waves = [], perches = [];
+  for (const st of def.stages) { for (const w of st.waves) if (w !== 'anchor') waves.push(w); perches.push(...st.perches); }
+  if (def.anchor) waves.push('anchor');
+  E = newEncounterState(key, def);
+  Object.assign(E, { open: true, os: { covers: [], perches, waves }, arena: openArena(def), startPos: player.pos.clone(), sealed: !!SEALS[key],
+    dodge: null, dodgeCD: 0, inCover: false, coverT: 0, ifr: 0, aimT: 0, leaveT: 0, coverTipped: false });
+  $('stick').style.display = 'none'; stick.id = null; stick.x = stick.y = 0;
+  $('area').classList.remove('show'); $('btnAct').style.display = 'none'; $('btnBurn').style.display = 'none';
+  sfx.ambush(); music(true);
+  banner('AMBUSH!', def.name, 2.0, 'red');
+  document.body.classList.add('enc', 'open'); document.body.classList.remove('exp');
+  setFov('open');
+  // swing the camera to look down the fight (where the rail version would have pointed you)
+  const c0 = def.stages[0].covers.find(c => c.start) || def.stages[0].covers[0];
+  const dx = c0.l[0] - player.pos.x, dz = c0.l[1] - player.pos.z;
+  if (dx * dx + dz * dz > 4) { camYaw = Math.atan2(-dx, -dz); while (camYaw - camYawS > Math.PI) camYaw -= Math.PI * 2; while (camYaw - camYawS < -Math.PI) camYaw += Math.PI * 2; }
+  // the zone sigil would read like an attack marker under your feet
+  if (ZONES[key]) { E.zoneHidden = ZONES[key]; ZONES[key].sig.visible = ZONES[key].pillar.visible = false; }
+  { const h = HAUNTS.find(x => x.key === key); if (h) { E.zoneHidden = h; h.sig.visible = h.pillar.visible = h.pillar.userData.wisp.visible = false; } }
+  G.mode = 'encounter'; startWave(0); updateCoverButtons(); drawAmmo();
+}
+
+// ----- ground telegraphs: red rings and lanes under attacks that are about to land
+const teles = [];
+function teleMat(c) { return new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }); }
+function teleRing(pos, r, dur, follow = null, color = 0xff2040) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(r * 0.78, r, 32), teleMat(color)); m.rotation.x = -Math.PI / 2; m.position.set(pos.x, 0.09, pos.z);
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(r * 0.78, 32), teleMat(color)); fill.material.opacity = 0.12; m.add(fill); fill.position.z = -0.001;
+  scene.add(m); teles.push({ m, life: dur, dur, follow, fill }); return m;
+}
+function teleLane(a, b, w, dur, color = 0xff2040) {
+  const d = V3(b.x - a.x, 0, b.z - a.z), L = Math.max(0.5, d.length());
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, L), teleMat(color)); m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2, Math.atan2(d.x, d.z), 0);
+  m.position.set((a.x + b.x) / 2, 0.09, (a.z + b.z) / 2); scene.add(m); teles.push({ m, life: dur, dur }); return m;
+}
+function updateTeles(dt) {
+  for (const t of teles.slice()) {
+    t.life -= dt; const k = 1 - Math.max(0, t.life) / t.dur;
+    t.m.material.opacity = 0.25 + 0.5 * k + Math.sin(G.t * 30) * 0.08 * k; if (t.fill) { t.fill.scale.setScalar(k); t.fill.material.opacity = 0.1 + 0.2 * k; }
+    if (t.follow && !t.follow.dead) t.m.position.set(t.follow.pos.x, 0.09, t.follow.pos.z);
+    if (t.life <= 0 || (t.follow && t.follow.dead)) removeTele(t);
+  }
+}
+function removeTele(t) { scene.remove(t.m); t.m.geometry.dispose(); t.m.material.dispose(); if (t.fill) { t.fill.geometry.dispose(); t.fill.material.dispose(); } const i = teles.indexOf(t); if (i >= 0) teles.splice(i, 1); }
+function clearTeles() { for (const t of teles.slice()) removeTele(t); }
+
+// ----- shield bubble and bullet tracers
+const shieldBubble = new THREE.Group();
+{
+  const inner = new THREE.Mesh(new THREE.SphereGeometry(1.15, 18, 12), new THREE.MeshBasicMaterial({ color: 0x3fd8ff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const hex = new THREE.Mesh(new THREE.IcosahedronGeometry(1.2, 1), new THREE.MeshBasicMaterial({ color: 0x9ffcff, wireframe: true, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+  shieldBubble.add(inner, hex); shieldBubble.userData = { inner, hex, pulse: 0 }; shieldBubble.visible = false; scene.add(shieldBubble);
+}
+function bubbleFlash(parry) { shieldBubble.userData.pulse = parry ? 1 : 0.6; shieldBubble.userData.parry = !!parry; }
+const COVER_TEX = iconTex('cover');
+const coverMark = new THREE.Sprite(new THREE.SpriteMaterial({ map: COVER_TEX, transparent: true, alphaTest: 0.2, depthTest: false })); coverMark.scale.set(0.5, 0.5, 1); coverMark.renderOrder = 6; coverMark.visible = false; scene.add(coverMark);
+const tracers = [];
+function tracer(a, b) {
+  const g = new THREE.BufferGeometry().setFromPoints([a, b]);
+  const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }));
+  scene.add(l); tracers.push({ l, life: 0.09 });
+}
+function updateTracers(dt) { for (const t of tracers.slice()) { t.life -= dt; t.l.material.opacity = Math.max(0, t.life / 0.09); if (t.life <= 0) { scene.remove(t.l); t.l.geometry.dispose(); t.l.material.dispose(); tracers.splice(tracers.indexOf(t), 1); } } }
+
+// ----- targeting: a tap on an enemy hits it; a tap near one locks on; a tap on empty ground fires that way
+function groundAt(x, y, h = 1.0) {
+  const r = cv.getBoundingClientRect();
+  ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const o = raycaster.ray.origin, d = raycaster.ray.direction;
+  if (Math.abs(d.y) < 1e-4) return null;
+  const t = (h - o.y) / d.y; return t > 0 ? o.clone().addScaledVector(d, t) : null;
+}
+function screenOf(p) { const r = cv.getBoundingClientRect(), q = p.clone().project(camera); return [r.left + (q.x + 1) / 2 * r.width, r.top + (1 - q.y) / 2 * r.height, q.z]; }
+function openTarget(x, y, enemiesOnly = false) {
+  const h = pickAt(x, y);
+  if (h && (enemiesOnly ? h.object.userData.enemy : isTarget(h))) return { h, point: h.point.clone(), fy: h.fy ?? 0.5 };
+  let best = null, bd = 84;
+  const consider = (p, h2) => { const [sx, sy, sz] = screenOf(p); if (sz > 1) return; const d = Math.hypot(sx - x, sy - y); if (d < bd) { bd = d; best = { h: h2, point: p.clone(), fy: 0.5 }; } };
+  for (const e of enemies) if (!e.dead && e.mesh.visible && (e.opacity ?? 1) > 0.4) consider(e.mesh.position.clone().setY(e.pos.y + e.jumpY + 1.0), { object: e.mesh, point: null });
+  if (!enemiesOnly) {
+    for (const k in ANCHORS) { const a = ANCHORS[k]; if (!a.dead) consider(a.pos.clone().setY(1.7), { object: a.warded ? a.bubble : a.mesh, point: null }); }
+    for (const d of drops) consider(d.pos, { object: d.hit, point: null });
+  }
+  if (best) { best.h.point = best.point; return best; }
+  return null;
+}
+function muzzle(dir) { return V3(player.pos.x + dir.x * 0.45, 1.25, player.pos.z + dir.z * 0.45); }
+function faceToward(p, t = 0.45) { player.aimHeading = Math.atan2(p.x - player.pos.x, p.z - player.pos.z); player.aimT = t; }
+// tall things (walls, buildings) stop bullets; low cover doesn't, so you can shoot over a crate you're hiding behind
+function bulletBlock(a, b0) {
+  // stop short of the target itself, so a thing that is also a collider (an anchor) doesn't block its own hit
+  const L0 = a.distanceTo(b0), b = L0 > 1.2 ? a.clone().lerp(b0, (L0 - 0.9) / L0) : b0.clone();
+  let best = null;
+  for (const c of W.colliders) {
+    if (c.off || (c.h ?? 3) < 2.2 || c.thin) continue;
+    const bx = { box: [c.x0, c.x1, c.z0, c.z1], h: c.h ?? 3 };
+    if (!segHitsBox(a, b, bx, 0)) continue;
+    // find roughly where: march along the segment
+    for (let i = 1; i <= 24; i++) { const p = a.clone().lerp(b, i / 24); if (p.x > c.x0 && p.x < c.x1 && p.z > c.z0 && p.z < c.z1 && p.y < (c.h ?? 3)) { if (!best || p.distanceTo(a) < best.distanceTo(a)) best = p; break; } }
+  }
+  return best;
+}
+function shootOpen(x, y) {
+  if (E.reloadT > 0) return;
+  if (E.ammo <= 0) { sfx.empty(); manualReload(); return; }
+  const tg = openTarget(x, y);
+  let aim = tg ? tg.point : groundAt(x, y, 1.1);
+  if (!aim) return;
+  const dir = V3(aim.x - player.pos.x, 0, aim.z - player.pos.z); if (dir.lengthSq() < 0.01) return; dir.normalize();
+  if (!tg) { // empty ground: lock on to the enemy closest to that direction, if one is roughly there
+    let best = null, ba = 0.42;
+    for (const e of enemies) {
+      if (e.dead || !e.mesh.visible || (e.opacity ?? 1) < 0.4) continue;
+      const v = V3(e.pos.x - player.pos.x, 0, e.pos.z - player.pos.z), L = v.length(); if (L > 26 || L < 0.3) continue;
+      const ang = Math.acos(clamp(v.dot(dir) / L, -1, 1)); if (ang < ba) { ba = ang; best = e; }
+    }
+    if (best) { aim = best.mesh.position.clone().setY(best.pos.y + best.jumpY + 1.0); dir.set(aim.x - player.pos.x, 0, aim.z - player.pos.z).normalize(); }
+    else aim = V3(player.pos.x, 1.1, player.pos.z).addScaledVector(dir, 22);
+  }
+  E.ammo--; E.shots++; drawAmmo(); sfx.shot(); faceToward(aim);
+  if (E.ammo <= 0) setTimeout(() => { if (E && E.open) manualReload(); }, 120);
+  const from = muzzle(dir);
+  flashLight.position.copy(from); flashLight.intensity = 25; fx('muzzle', from.clone().addScaledVector(dir, 0.3), 0.6, 0.12, true);
+  hud.reticle.style.left = x + 'px'; hud.reticle.style.top = y + 'px'; hud.reticle.className = ''; void hud.reticle.offsetWidth; hud.reticle.className = 'show';
+  // a shot fired at empty ground still hits the first enemy along the line
+  let hitObj = tg ? tg.h : null, end = aim.clone();
+  if (!tg) {
+    let bt = 1e9;
+    for (const e of enemies) {
+      if (e.dead || !e.mesh.visible || (e.opacity ?? 1) < 0.4) continue;
+      const c = e.mesh.position.clone().setY(e.pos.y + 1.0), t = c.clone().sub(from).dot(dir);
+      if (t < 0 || t > 22) continue;
+      const off = from.clone().addScaledVector(dir, t).setY(c.y).distanceTo(c);
+      if (off < 0.75 && t < bt) { bt = t; hitObj = { object: e.mesh, point: c }; end = c; }
+    }
+  }
+  const wall = bulletBlock(from, end);
+  if (wall) { tracer(from, wall); fx('muzzle', wall, 0.5, 0.15, true); burst(wall, 0xffd080, 6, 4, 1.5, 9, 0.35); if (Math.random() < 0.4) sfx.ricochet(); E.combo = Math.max(0, E.combo - 1); return; }
+  tracer(from, end);
+  if (!hitObj) { E.combo = Math.max(0, E.combo - 1); return; }
+  const u = hitObj.object.userData;
+  if (u.enemy) { E.hits++; damageEnemy(u.enemy, 'bullet', tg ? tg.fy : 0.5, end); }
+  else if (u.drop) collectDrop(u.drop);
+  else if (u.anchor) { E.hits++; hitAnchor(u.anchor, 1, end); }
+  else if (u.anchorBubble) { burst(end, 0xff4060, 8, 3, 1); sfx.ricochet(); floatText(end, 'WARDED', 'warn'); }
+}
+function dodge(sx, sy) {
+  if (!E || !E.open || E.dodgeCD > 0 || E.dodge) return;
+  const L = Math.hypot(sx, sy); if (L < 1e-3) return;
+  const mx = sx / L, mz = sy / L, cyw = Math.cos(camYaw), syw = Math.sin(camYaw);
+  const d = V3(mx * cyw + mz * syw, 0, mz * cyw - mx * syw);
+  E.dodge = { dir: d, t: 0 }; E.dodgeCD = 0.55; E.ifr = Math.max(E.ifr, DODGE_TIME + 0.05);
+  player.heading = Math.atan2(d.x, d.z); sfx.step(); sfx.gale && 0;
+  burst(V3(player.pos.x, 0.2, player.pos.z), 0x8a8494, 10, 2.2, 1, 3, 0.4);
+}
+function nearCover(p) {
+  for (const c of W.colliders) {
+    if (c.off || c.thin) continue; const h = c.h ?? 3; if (h < 0.9 || h > 2.4) continue;
+    const dx = Math.max(c.x0 - p.x, 0, p.x - c.x1), dz = Math.max(c.z0 - p.z, 0, p.z - c.z1);
+    if (Math.hypot(dx, dz) < 0.75) return c;
+  }
+  return null;
+}
+function openPlayer(dt) {
+  let mx = stick.x, mz = stick.y;
+  if (keys.KeyW || keys.ArrowUp) mz = -1; if (keys.KeyS || keys.ArrowDown) mz = 1;
+  if (keys.KeyA || keys.ArrowLeft) mx = -1; if (keys.KeyD || keys.ArrowRight) mx = 1;
+  camYawS += (camYaw - camYawS) * Math.min(1, dt * 10);
+  const L = Math.min(1, Math.hypot(mx, mz));
+  const cyw = Math.cos(camYaw), syw = Math.sin(camYaw), wx = mx * cyw + mz * syw, wz = mz * cyw - mx * syw;
+  if (E.dodgeCD > 0) E.dodgeCD -= dt; if (E.ifr > 0) E.ifr -= dt;
+  if (keys.Space && !E.dodge && L > 0.15) dodge(mx, mz);
+  if (E.dodge) {
+    E.dodge.t += dt; const sp = DODGE_DIST / DODGE_TIME;
+    moveCircle(player.pos, E.dodge.dir.x * sp * dt, E.dodge.dir.z * sp * dt, 0.35);
+    if (Math.random() < 0.6) burst(V3(player.pos.x, 0.15, player.pos.z), 0x8a8494, 2, 1, 0.5, 2, 0.3);
+    player.moving = true; player.walk += sp * dt / 0.42;
+    if (E.dodge.t >= DODGE_TIME) { E.dodge = null; player.vel.set(0, 0, 0); }
+  } else {
+    const spd0 = OPEN_SPEED * (E.shieldOn ? 0.45 : 1);
+    const want = L > 0.15 ? V3(wx, 0, wz).normalize().multiplyScalar(spd0 * L) : V3();
+    player.vel.lerp(want, Math.min(1, dt * (L > 0.15 ? 12 : 16)));
+    const spd = player.vel.length(), wasMoving = player.moving;
+    player.moving = spd > 0.35;
+    if (spd > 0.02) moveCircle(player.pos, player.vel.x * dt, player.vel.z * dt, 0.35);
+    if (L > 0.15) player.heading = Math.atan2(wx, wz);
+    if (player.moving) {
+      const before = Math.floor(player.walk); player.walk += spd * dt / (COLE6 ? 0.42 : 0.6);
+      if (Math.floor(player.walk) !== before && Math.floor(player.walk) % 3 === 0) sfx.step();
+    } else { if (wasMoving) player.stopT = 0.18; player.walk = 0; }
+  }
+  // aiming turns him toward his target for a moment
+  if (player.aimT > 0) { player.aimT -= dt; if (!E.dodge) player.heading = player.aimHeading; }
+  { const nf = facingFromHeading(); if (nf !== player.facing) { player.facing = nf; player.turnT = 0.1; } }
+  // cover: stand still against something waist-high
+  const c = !player.moving && !E.shieldOn && !E.dodge ? nearCover(player.pos) : null;
+  E.coverT = c ? E.coverT + dt : 0;
+  E.inCover = E.coverT > 0.15; E.ducked = E.inCover;
+  if (E.inCover && !E.coverTipped) { E.coverTipped = true; hint('IN COVER — shots from the ground hit your cover. Rooftop shooters can still reach you.', 3.5); }
+  coverMark.visible = E.inCover; coverMark.position.set(player.pos.x, 2.55, player.pos.z);
+  // walk over a heart to pick it up
+  for (const d of drops.slice()) if (Math.hypot(d.pos.x - player.pos.x, d.pos.z - player.pos.z) < 1.2) collectDrop(d);
+  // arena: sealed fights hold you in; open ones let you walk away (the fight resets)
+  const a = E.arena, p = player.pos;
+  const out = Math.max(a.x0 - p.x, p.x - a.x1, a.z0 - p.z, p.z - a.z1, 0);
+  if (E.sealed) { p.x = clamp(p.x, a.x0 - 1, a.x1 + 1); p.z = clamp(p.z, a.z0 - 1, a.z1 + 1); }
+  else if (out > 7) { banner('YOU SLIPPED AWAY', 'The fight will be waiting', 1.8, ''); retreat(); return; }
+  else if (out > 1.5) { E.leaveT -= dt; if (E.leaveT <= 0) { E.leaveT = 3; hint('Keep going and you leave the fight — it resets.', 2.5); } }
+  // camera follows, pulled back for a wider view
+  const sy = Math.sin(camYawS), cy = Math.cos(camYawS);
+  // look well ahead so Cole sits low on screen and you see what's coming down the street
+  const look = V3(player.pos.x - sy * OPEN_OFF.ahead, 0.6, player.pos.z - cy * OPEN_OFF.ahead);
+  const cp = V3(player.pos.x + sy * OPEN_OFF.d, OPEN_OFF.y, player.pos.z + cy * OPEN_OFF.d);
+  camera.position.lerp(cp, Math.min(1, dt * 7));
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(camera.position, look, V3(0, 1, 0)));
+  camera.quaternion.slerp(q, Math.min(1, dt * 8));
+  if (E.shake > 0) { E.shake -= dt; camera.position.x += rand(-1, 1) * E.shake * 0.4; camera.position.y += rand(-1, 1) * E.shake * 0.3; }
+  // shield bubble
+  shieldBubble.visible = E.shieldOn || shieldBubble.userData.pulse > 0.05;
+  if (shieldBubble.visible) {
+    const u = shieldBubble.userData; u.pulse = Math.max(0, u.pulse - dt * 3);
+    shieldBubble.position.set(player.pos.x, 0.95, player.pos.z); shieldBubble.scale.setScalar(1 + u.pulse * 0.25);
+    u.hex.rotation.y += dt * 0.8; u.inner.material.opacity = (E.shieldOn ? 0.1 : 0) + u.pulse * 0.3;
+    u.hex.material.opacity = (E.shieldOn ? 0.28 : 0) + u.pulse * 0.45; u.hex.material.color.setHex(u.parry && u.pulse > 0 ? 0xffffff : 0x9ffcff);
+  }
+  updateTeles(dt); updateTracers(dt);
 }
 
 // ----- encounter flow
@@ -1791,7 +2179,8 @@ function updateThreats() {
   for (; n < arrows.length; n++) arrows[n].style.display = 'none';
 }
 function updateEncounter(dt) {
-  encounterCamera(dt);
+  if (E.open) openPlayer(dt); else encounterCamera(dt);
+  if (G.mode !== 'encounter' || !E) return; // walked out of the fight
   // shield & cover
   const wantShield = (ctl.shield || keys.ShiftLeft || keys.ShiftRight) && E.shieldBroken <= 0 && G.will > 0 && !E.rail;
   if (wantShield && !E.shieldOn) { E.shieldOn = true; E.shieldT = G.t; sfx.shieldUp(); }
@@ -1801,15 +2190,15 @@ function updateEncounter(dt) {
     G.will -= dt * 16;
     if (G.will <= 0) { G.will = 0; E.shieldOn = false; E.shieldBroken = 1.0; hint('Shield broke! Will exhausted.', 1.5); sfx.hurt(); }
   } else G.will = Math.min(G.maxWill, G.will + dt * (E.ducked ? 14 : 9));
-  hud.shield.classList.toggle('on', E.shieldOn);
+  hud.shield.classList.toggle('on', E.shieldOn && !E.open);
   hud.hand.classList.toggle('up', E.shieldOn);
   if (recoilT > 0) { recoilT -= dt; if (recoilT <= 0) gunImg.src = HANDS[0].src; }
   if (castFxT > 0) castFxT -= dt;
   setHand(E.shieldOn ? 3 : castFxT > 0 ? 4 : 2);
   hud.gun.classList.toggle('down', E.ducked || E.shieldOn || !!E.rail);
   // reload
-  if (E.ducked && E.ammo < maxAmmo() && !E.shift) { E.duckT += dt; if (E.duckT > (rk('loader') ? 0.2 : 0.45)) { E.ammo = maxAmmo(); sfx.reload(); drawAmmo(); } } else E.duckT = 0;
-  if (E.reloadT > 0) { E.reloadT -= dt; if (E.reloadT <= 0) { E.ammo = maxAmmo(); sfx.reload(); drawAmmo(); } }
+  if (E.ducked && E.ammo < maxAmmo() && !E.shift) { E.duckT += dt; if (E.duckT > (rk('loader') ? 0.2 : 0.45) * (E.open ? 2 : 1)) { E.ammo = maxAmmo(); sfx.reload(); drawAmmo(); } } else E.duckT = 0;
+  if (E.reloadT > 0) { E.reloadT -= dt * (E.open && E.inCover ? 2.2 : 1); if (E.reloadT <= 0) { E.ammo = maxAmmo(); sfx.reload(); drawAmmo(); } }
   // RECALL / Hunter's Sense slow the world, not you
   const wdt = E.slow > 0 ? dt * 0.35 : dt;
   if (E.slow > 0) E.slow -= dt;
@@ -1834,7 +2223,7 @@ function updateEncounter(dt) {
         E.waveDone = 0;
         const st = stage();
         if (E.waveI + 1 < st.waves.length) startWave(E.waveI + 1);
-        else if (E.stageI + 1 < E.def.stages.length) advanceStage();
+        else if (!E.open && E.stageI + 1 < E.def.stages.length) advanceStage();
         else if (!E.def.anchor && !E.def.boss) endEncounter(true);
       }
     }
@@ -1853,7 +2242,9 @@ function updateEncounter(dt) {
   if (E.firstFight && !E.rail) {
     E.tutT -= dt;
     if (E.tutT <= 0 && E.tutStep < 4) {
-      const tips = ['TAP to shoot. DRAG anywhere to look around. Red arrows point at enemies off-screen.', 'HOLD COVER to duck. Ducking reloads and stops thrown blood.',
+      const tips = E.open ? ['LEFT THUMB moves. TAP an enemy to shoot it — tap the head for a headshot.', 'FLICK on the right to DODGE. Red rings on the ground mean something is about to land there.',
+        'Stand still against a crate or car to take COVER: ground shots hit the cover, and you reload faster.', 'HOLD SHIELD for a bubble that blocks everything. Raise it just as a hit lands to PARRY it back.']
+        : ['TAP to shoot. DRAG anywhere to look around. Red arrows point at enemies off-screen.', 'HOLD COVER to duck. Ducking reloads and stops thrown blood.',
         'HOLD SHIELD to block anything. Raise it just as a hit lands to PARRY it back.', 'FLARE: tap the button, then tap a target. Fire wrecks vampires and wraiths.'];
       hint(tips[E.tutStep], 4.5); E.tutStep++; E.tutT = 6;
     }
@@ -1898,7 +2289,7 @@ function afterEvent(key) {
   if (SEALS[key]) { for (const wn of SEALS[key].walls) unseal(W.props.seals[wn]); hint('The thorns wither. The way is open.', 3); }
   if (key === 'W9') { rosary.s.visible = rosary.core.visible = true; hint('Something glints at the back of the warehouse…', 3); }
   if (key === 'C') startActTwo();
-  if (key === 'H1' || key === 'H2') { const h = HAUNTS.find(x => x.key === key); h.sig.material.map = SIG_BLUE; h.pillar.visible = false; h.pillar.userData.wisp.visible = false; hint('The haunting is laid to rest. Hearts restored.', 3); }
+  if (key === 'H1' || key === 'H2' || key === 'H3') { const h = HAUNTS.find(x => x.key === key); h.sig.material.map = SIG_BLUE; h.pillar.visible = false; h.pillar.userData.wisp.visible = false; hint('The haunting is laid to rest. Hearts restored.', 3); }
   if (def.candle !== undefined) {
     const c = W.props.candles[def.candle]; c.snuffed = true; c.flame.visible = false;
     const li = W.lamps.indexOf(c.light); if (li >= 0) W.lamps.splice(li, 1);
@@ -1951,6 +2342,15 @@ tapBtn($('resBtn'), () => {
   RPG.runPicks(rpgApi, returnToExplore);
 });
 function returnToExplore() {
+  if (E.open) { // you're already standing in the street
+    const evKey = E.key; clearCombat();
+    document.body.classList.remove('enc'); document.body.classList.add('exp'); setFov(false);
+    G.hearts = Math.min(G.maxHearts, G.hearts + 2); G.will = G.maxWill; drawHearts();
+    E = null; G.mode = 'explore'; setObjective(); afterEvent(evKey);
+    if (G.cleared.A && G.cleared.B && W.props.gate.active) dropWard();
+    setTimeout(saveGame, 2600);
+    return;
+  }
   const c = cover(), evKey = E.key; clearCombat();
   player.pos.set(c.p[0], 0, c.p[1]); setFacing(c.p[0] < 0 ? 'right' : 'left');
   player.mesh.visible = true;
@@ -2031,6 +2431,7 @@ function ringItems() {
   const items = [{ id: 'grimoire', icon: 'page', label: 'GRIMOIRE' }];
   if (G.mode === 'explore') items.push({ id: 'map', icon: 'compass', label: 'MAP' });
   if (G.mode === 'encounter' && E) items.push(SEALS[E.key] ? { id: 'restart', icon: 'reload', label: 'RESTART FIGHT' } : { id: 'retreat', icon: 'close', label: 'RETREAT' });
+  items.push({ id: 'style', icon: fightStyle === 'open' ? 'gunslinger' : 'cover', label: fightStyle === 'open' ? 'FIGHTS: OPEN' : 'FIGHTS: RAIL' });
   items.push({ id: 'sound', icon: isMuted() ? 'sound-on' : 'sound-off', label: isMuted() ? 'SOUND ON' : 'SOUND OFF' }, { id: 'help', icon: 'banner', label: 'CONTROLS' });
   return items;
 }
@@ -2059,6 +2460,10 @@ tapBtn($('mapClose'), () => { $('mapPanel').classList.remove('show'); });
 tapBtn($('helpClose'), () => { $('helpPanel').classList.remove('show'); });
 function ringPick(id) {
   if (id === 'sound') { setMuted(!isMuted()); drawMute(); closeRing(); return; }
+  if (id === 'style') {
+    setFightStyle(fightStyle === 'open' ? 'rail' : 'open'); closeRing();
+    banner(fightStyle === 'open' ? 'OPEN FIGHTS' : 'RAIL FIGHTS', E ? 'From the next fight' : fightStyle === 'open' ? 'Fight where you stand' : 'First-person, behind cover', 1.8, 'gold'); return;
+  }
   if (id === 'map') { drawBigMap(); $('mapPanel').classList.add('show'); return; }
   if (id === 'help') { $('helpPanel').classList.add('show'); return; }
   if (id === 'grimoire') { closeRing(); G.menuReturn = G.mode; G.mode = 'menu'; RPG.openGrimoire(); return; }
@@ -2084,8 +2489,9 @@ function drawBigMap() {
 // fall back out of a fight you aren't trapped in
 function retreat() {
   if (!E) return;
-  const k = E.key; clearCombat(); resetAnchor(k); music(false);
-  const back = G.trail.length ? G.trail[0] : player.pos.clone();
+  const k = E.key, wasOpen = E.open; clearCombat(); resetAnchor(k); music(false);
+  G.zoneSkip = k; // don't drop straight back into it
+  const back = wasOpen ? player.pos.clone() : G.trail.length ? G.trail[0] : player.pos.clone();
   player.pos.copy(back); player.mesh.visible = true; if (COLE6) { player.pose = 22; player.poseT = 0.9; }
   document.body.classList.remove('enc'); document.body.classList.add('exp'); setFov(false);
   E = null; G.mode = 'transition';
@@ -2125,13 +2531,13 @@ function step(dt) {
     else { camera.position.lerp(p, Math.min(1, dt * 6)); camera.quaternion.slerp(q, Math.min(1, dt * 6)); }
   }
   if (G.mode === 'encounter' && !animating) updateEncounter(dt);
-  else if (G.mode === 'encounter') encounterCamera(dt);
+  else if (G.mode === 'encounter' && !E.open) encounterCamera(dt);
   if (G.mode !== 'encounter' && G.mode !== 'dead' && G.mode !== 'results') for (const e of enemies) updateEnemy(e, dt);
   updatePlayerSprite(dt);
   for (const e of enemies) if (e.shadow) { e.shadow.position.set(e.pos.x, e.pos.y + 0.06, e.pos.z); e.shadow.visible = e.mesh.visible && !e.dead && (e.rise || 0) <= 0.3; e.shadow.material.opacity = 0.5 * (e.mesh.material.opacity ?? 1); }
   updateBuildingFade(dt);
   updateParticles(dt); updateFloats(dt); updateFx(dt);
-  const focus = G.mode === 'encounter' || (E && G.mode !== 'explore') ? camera.position.clone().add(camera.getWorldDirection(V3()).multiplyScalar(6)) : player.pos;
+  const focus = E && E.open ? player.pos : G.mode === 'encounter' || (E && G.mode !== 'explore') ? camera.position.clone().add(camera.getWorldDirection(V3()).multiplyScalar(6)) : player.pos;
   updateLightPool(focus);
   const inFight = !!E && (G.mode === 'encounter' || G.mode === 'transition' || G.mode === 'dead');
   fillLight.intensity = lerp(fillLight.intensity, inFight ? 26 : 0, Math.min(1, dt * 4)); fillLight.position.copy(camera.position).add(V3(0, 0.6, 0));
@@ -2158,7 +2564,7 @@ function resize() {
   const w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  setFov(G.mode === 'encounter' || (G.mode === 'transition' && !!E) || G.mode === 'dead');
+  setFov(E && E.open ? 'open' : G.mode === 'encounter' || (G.mode === 'transition' && !!E) || G.mode === 'dead');
 }
 addEventListener('resize', resize); resize();
 if (window.visualViewport) visualViewport.addEventListener('resize', resize);
@@ -2236,4 +2642,4 @@ function beginGame(resumed) {
   });
 }
 // for automated testing
-window.__game = { saveGame, readSave, get camYaw() { return camYaw; }, startActTwo, doorTo, armBind, castBind, KIT,  openRing, closeRing, ringPick, retreat, pullStragglers, get paused() { return paused; }, RPG, rpgApi, gainXp, pageProps, endEncounter, pickAt, render: () => renderer.render(scene, camera), interact, retryEncounter, ANCHORS, hurtPlayer, G, player, startEncounter, enemies, ENC, step, camera, renderer, scene, get E() { return E; }, shoot, castFlare, armFlare, ctl, spawnEnemy, fireBolt, dropWard, W };
+window.__game = { saveGame, readSave, shootOpen: (x, y) => shootOpen(x, y), dodge: (x, y) => dodge(x, y), openTarget: (x, y) => openTarget(x, y), screenOf: (p) => screenOf(p), castGale: () => castGale(), get fightStyle() { return fightStyle; }, setFightStyle, get camYaw() { return camYaw; }, startActTwo, doorTo, armBind, castBind, KIT,  openRing, closeRing, ringPick, retreat, pullStragglers, get paused() { return paused; }, RPG, rpgApi, gainXp, pageProps, endEncounter, pickAt, render: () => renderer.render(scene, camera), interact, retryEncounter, ANCHORS, hurtPlayer, G, player, startEncounter, enemies, ENC, step, camera, renderer, scene, get E() { return E; }, shoot, castFlare, armFlare, ctl, spawnEnemy, fireBolt, dropWard, W };

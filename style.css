@@ -366,3 +366,7 @@ body:not(.enc) .btn.bind { display: none !important; }
 #title .tag { margin-top: auto; }
 #title .small { margin-bottom: max(3vh, env(safe-area-inset-bottom)); }
 #victory { background: linear-gradient(rgba(8, 4, 18, 0.35), rgba(8, 4, 18, 0.75)), url(assets/ui/feature.jpg) center / cover no-repeat; }
+/* ---- open fights: third-person in the street ---- */
+body.open #gun, body.open #hand, body.open .btn.cover, body.open .btn.side, body.open #shieldFx { display: none !important; }
+body.open .tilt { display: block; }
+body.open #stick { opacity: 0.8; }
