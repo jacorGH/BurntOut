@@ -226,7 +226,7 @@ function drawLevel() {
   $('lvTxt').textContent = 'LV ' + G.level;
   $('xpFill').style.width = clamp((G.xp - pv) / (nx - pv) * 100, 0, 100) + '%';
 }
-const player = { pos: V3(0, 0, 46), vel: V3(), facing: 'up', walk: 0, moving: false, turnT: 0, stopT: 0, pose: 0, poseT: 0, mesh: makeSprite(KIT.player), shadow: null };
+const player = { pos: V3(0, 0, 46), vel: V3(), facing: 'up', heading: Math.PI, walk: 0, moving: false, turnT: 0, stopT: 0, pose: 0, poseT: 0, mesh: makeSprite(KIT.player), shadow: null };
 player.shadow = makeShadow(1.1);
 
 // NPCs
@@ -600,11 +600,14 @@ function drawMinimap() {
   if (W.props.gate.active) { const [x, y] = mmXY(-9, -33); mmg.fillStyle = '#ff2040'; mmg.fillRect(x, y - 1, 18 * MM.s, 2); }
   if (W.props.vaultGate.active) { const [x, y] = mmXY(96, -76); mmg.fillStyle = '#ff2040'; mmg.fillRect(x - 1, y, 2, 8 * MM.s); }
   mmg.fillStyle = '#fff'; mmg.fillRect(58, 58, 4, 4);
+  // which way the camera faces
+  mmg.strokeStyle = 'rgba(255,255,255,0.7)'; mmg.lineWidth = 2; mmg.beginPath(); mmg.moveTo(60, 60); mmg.lineTo(60 - Math.sin(camYawS) * 11, 60 - Math.cos(camYawS) * 11); mmg.stroke();
 }
 
 // ---------------------------------------------------------------- input
 const keys = {};
 const stick = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
+const turn = { id: null, lx: 0, t: 0 }; // camera-turn drag (explore)
 addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (G.mode === 'explore' && (e.code === 'KeyF' || e.code === 'Enter')) interact();
@@ -631,7 +634,8 @@ cv.addEventListener('pointerdown', (e) => {
   if (paused) return;
   gest.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
   if (G.mode === 'explore') {
-    if (stick.id === null) {
+    if (e.clientX > innerWidth * 0.62 && turn.id === null) { turn.id = e.pointerId; turn.lx = e.clientX; turn.t = performance.now(); }
+    else if (stick.id === null) {
       stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; stick.x = stick.y = 0;
       $('stick').style.display = 'block'; $('stick').style.left = e.clientX + 'px'; $('stick').style.top = e.clientY + 'px';
       $('knob').style.transform = 'translate(-50%,-50%)';
@@ -651,7 +655,8 @@ function gestMove(e) {
   if (gest.size < 2 || paused) return;
   const now = performance.now(); let swiped = 0;
   for (const p of gest.values()) if (p.cx !== undefined && Math.hypot(p.cx - p.x, p.cy - p.y) > 45 && now - p.t < 700) swiped++;
-  if (swiped >= 2 && (G.mode === 'explore' || G.mode === 'encounter')) openRing();
+  const starts = [...gest.values()].map(p => p.t), together = Math.max(...starts) - Math.min(...starts) < 250;
+  if (swiped >= 2 && together && (G.mode === 'explore' || G.mode === 'encounter')) openRing();
 }
 const LOOK_SENS = 0.0048, TAP_SLOP = 12;
 function aimMove(e) {
@@ -670,6 +675,7 @@ function aimEnd(e, cancel) {
   if (E.flareArmed) castFlare(a.x0, a.y0); else if (E.bindArmed) castBind(a.x0, a.y0); else shoot(a.x0, a.y0);
 }
 addEventListener('pointermove', (e) => {
+  if (e.pointerId === turn.id) { if (G.mode === 'explore') camYaw -= (e.clientX - turn.lx) * 0.009; turn.lx = e.clientX; }
   if (e.pointerId === stick.id) {
     let dx = e.clientX - stick.ox, dy = e.clientY - stick.oy;
     const L = Math.hypot(dx, dy), max = 56;
@@ -681,7 +687,7 @@ addEventListener('pointermove', (e) => {
   gestMove(e);
   if (flareDrag && e.pointerId === flareDrag) { hud.reticle.style.left = e.clientX + 'px'; hud.reticle.style.top = e.clientY + 'px'; hud.reticle.className = 'flare'; }
 });
-function endStick(e) { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none'; } }
+function endStick(e) { if (e.pointerId === turn.id) turn.id = null; if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none'; } }
 addEventListener('pointerup', (e) => {
   gest.delete(e.pointerId);
   endStick(e); aimEnd(e, paused);
@@ -746,9 +752,18 @@ function moveCircle(pos, dx, dz, r, ignoreGate) {
 // ---------------------------------------------------------------- explore
 const EXP_OFF = V3(0, 8.2, 10.8);
 let expTilt = 0.42;
+// explore camera yaw: drag on the right side of the screen (or Q/E) to swing the camera round Cole
+let camYaw = 0, camYawS = 0;
+const FACE_ANG = { down: 0, right: Math.PI / 2, up: Math.PI, left: -Math.PI / 2 };
+function setFacing(f) { player.heading = camYaw + FACE_ANG[f]; player.facing = f; }
+function facingFromHeading() {
+  const r = player.heading - camYawS, sx = Math.sin(r), sz = Math.cos(r);
+  return Math.abs(sx) > Math.abs(sz) * 1.05 ? (sx < 0 ? 'left' : 'right') : (sz < 0 ? 'up' : 'down');
+}
 function exploreCamTarget(outP, outQ) {
-  const look = V3(player.pos.x, 1.0, player.pos.z - 1.5);
-  const p = player.pos.clone().add(EXP_OFF);
+  const sy = Math.sin(camYawS), cy = Math.cos(camYawS);
+  const look = V3(player.pos.x - sy * 1.5, 1.0, player.pos.z - cy * 1.5);
+  const p = player.pos.clone().add(V3(sy * EXP_OFF.z, EXP_OFF.y, cy * EXP_OFF.z));
   if (outP) outP.copy(p);
   const m = new THREE.Matrix4().lookAt(p, look, V3(0, 1, 0));
   if (outQ) outQ.setFromRotationMatrix(m);
@@ -854,21 +869,23 @@ function updateExplore(dt) {
   let mx = stick.x, mz = stick.y;
   if (keys.KeyW || keys.ArrowUp) mz = -1; if (keys.KeyS || keys.ArrowDown) mz = 1;
   if (keys.KeyA || keys.ArrowLeft) mx = -1; if (keys.KeyD || keys.ArrowRight) mx = 1;
+  if (keys.KeyQ) camYaw -= dt * 2.2; if (keys.KeyE) camYaw += dt * 2.2;
+  camYawS += (camYaw - camYawS) * Math.min(1, dt * 10);
   const L = Math.min(1, Math.hypot(mx, mz));
+  // screen-relative input turned into world space by the camera's yaw
+  const cyw = Math.cos(camYaw), syw = Math.sin(camYaw), wx = mx * cyw + mz * syw, wz = mz * cyw - mx * syw;
   // ease into and out of a run instead of snapping
-  const want = L > 0.15 ? V3(mx, 0, mz).normalize().multiplyScalar(5.2 * L) : V3();
+  const want = L > 0.15 ? V3(wx, 0, wz).normalize().multiplyScalar(4.4 * L) : V3();
   player.vel.lerp(want, Math.min(1, dt * (L > 0.15 ? 11 : 15)));
   const spd = player.vel.length(), wasMoving = player.moving;
   player.moving = spd > 0.35;
   if (spd > 0.02) moveCircle(player.pos, player.vel.x * dt, player.vel.z * dt, 0.35);
-  if (L > 0.15) {
-    const nf = Math.abs(mx) > Math.abs(mz) ? (mx < 0 ? 'left' : 'right') : (mz < 0 ? 'up' : 'down');
-    if (nf !== player.facing) { player.facing = nf; player.turnT = 0.12; }
-  }
+  if (L > 0.15) player.heading = Math.atan2(wx, wz);
+  { const nf = facingFromHeading(); if (nf !== player.facing) { player.facing = nf; player.turnT = 0.12; } }
   if (player.moving) {
-    // frames advance with distance travelled, so feet never skate (6-frame cycle: 0.3 m a frame)
+    // frames advance with distance travelled (6-frame cycle, 0.42 m a frame: about 10 frames a second at full pace)
     const before = Math.floor(player.walk);
-    player.walk += spd * dt / (COLE6 ? 0.3 : 0.6);
+    player.walk += spd * dt / (COLE6 ? 0.42 : 0.6);
     const now = Math.floor(player.walk);
     if (now !== before && (COLE6 ? now % 3 === 0 : now % 2 === 1)) { sfx.step(); burst(V3(player.pos.x, 0.08, player.pos.z), 0x6a6474, 4, 0.7, 0.5, 3, 0.35); }
   } else { if (wasMoving) player.stopT = 0.18; player.walk = 0; }
@@ -946,7 +963,7 @@ function updatePlayerSprite(dt) {
   const m = player.mesh, ph = player.walk;
   const bob = player.moving ? Math.abs(Math.sin(ph * Math.PI / (COLE6 ? 3 : 1))) * (COLE6 ? 0.03 : 0.05) : 0;
   m.position.set(player.pos.x, 0.06 + bob, player.pos.z);
-  m.rotation.set(-expTilt, 0, player.moving ? Math.sin(ph * Math.PI / (COLE6 ? 3 : 2)) * (COLE6 ? 0.015 : 0.03) : 0);
+  m.rotation.order = 'YXZ'; m.rotation.set(-expTilt, camYawS, player.moving ? Math.sin(ph * Math.PI / (COLE6 ? 3 : 2)) * (COLE6 ? 0.015 : 0.03) : 0);
   let sx = 1, sy = 1;
   if (!player.moving && !COLE6) { const br = Math.sin(G.t * 2.4) * 0.012; sy += br; sx -= br * 0.5; } // breathing (the v2 sheet draws its own)
   if (player.turnT > 0) { player.turnT -= dt; sx *= 0.72 + 0.28 * (1 - Math.max(0, player.turnT) / 0.12); } // quick turn squash
@@ -966,7 +983,7 @@ function updatePlayerSprite(dt) {
   player.shadow.position.set(player.pos.x, 0.07, player.pos.z); player.shadow.visible = m.visible;
   player.shadow.scale.set(1.1 - bob, 1, 0.6 - bob * 0.5);
   for (const n of npcs) {
-    n.mesh.rotation.set(-expTilt, 0, 0);
+    n.mesh.rotation.order = 'YXZ'; n.mesh.rotation.set(-expTilt, camYawS, 0);
     const alt = n.frames.length > 1 && ((G.t + n.pos.x * 0.37) % 3.4) > 2.5 ? 1 : 0;
     setFrame(n.mesh, n.frames[alt], false);
     const br = Math.sin(G.t * 2 + n.pos.z) * 0.01; n.mesh.scale.set(1 - br * 0.5, 1 + br, 1);
@@ -1903,7 +1920,7 @@ function startActTwo() {
 function doorTo(pos, face) {
   G.mode = 'transition'; $('fade').classList.add('on'); sfx.step();
   setTimeout(() => {
-    player.pos.copy(pos); player.facing = face;
+    player.pos.copy(pos); setFacing(face);
     const p = V3(), q = new THREE.Quaternion(); exploreCamTarget(p, q); camera.position.copy(p); camera.quaternion.copy(q);
     G.trail.length = 0;
     setTimeout(() => { $('fade').classList.remove('on'); G.mode = 'explore'; }, 120);
@@ -1935,7 +1952,7 @@ tapBtn($('resBtn'), () => {
 });
 function returnToExplore() {
   const c = cover(), evKey = E.key; clearCombat();
-  player.pos.set(c.p[0], 0, c.p[1]); player.facing = c.p[0] < 0 ? 'right' : 'left';
+  player.pos.set(c.p[0], 0, c.p[1]); setFacing(c.p[0] < 0 ? 'right' : 'left');
   player.mesh.visible = true;
   document.body.classList.remove('enc'); document.body.classList.add('exp');
   setFov(false);
@@ -1946,6 +1963,7 @@ function returnToExplore() {
   animateCam(p, q, 1.2, () => {
     G.mode = 'explore'; setObjective(); afterEvent(evKey);
     if (G.cleared.A && G.cleared.B && W.props.gate.active) dropWard();
+    setTimeout(saveGame, 2600); // after the ward/vault animations settle
   });
 }
 const rpgApi = {
@@ -2003,7 +2021,7 @@ function dropWard() {
   }, 50);
 }
 function showVictory() {
-  G.mode = 'victory'; $('victory').classList.add('show');
+  G.won = true; G.mode = 'victory'; saveGame(); $('victory').classList.add('show');
   $('vicScore').textContent = String(G.score).padStart(7, '0');
 }
 tapBtn($('btnAgain'), () => location.reload());
@@ -2097,7 +2115,7 @@ function frame(now) {
 }
 function step(dt) {
   G.t += dt;
-  if (G.mode === 'explore') updateExplore(dt);
+  if (G.mode === 'explore') { updateExplore(dt); autosave(dt); }
   if (G.mode === 'dialog') updateDialog(dt);
   const animating = updateCamAnim(dt);
   updatePages(dt);
@@ -2149,15 +2167,73 @@ drawHearts(); setObjective(); drawLevel();
 const TEST = location.search.includes('test');
 if (!TEST) requestAnimationFrame(frame);
 
+// ---------------------------------------------------------------- save / continue
+// Progress lives in this browser (localStorage). It autosaves every few seconds while you walk the streets
+// and right after events, never mid-fight: a fight you quit simply waits for you where it was.
+const SAVE_KEY = 'burnt-out-in-old-town.save.v1';
+function saveGame() {
+  if ((TEST && !location.search.includes('save')) || G.mode === 'title' || (E && !G.won)) return;
+  const d = {
+    v: 1, at: Date.now(), pos: [player.pos.x, player.pos.z], heading: player.heading, camYaw,
+    score: G.score, hearts: G.hearts, maxHearts: G.maxHearts, will: G.will, hasGale: G.hasGale, cleared: G.cleared, tonicsTaken: G.tonicsTaken,
+    hedgeBurned: G.hedgeBurned, act2: G.act2, hasBind: G.hasBind, quest: G.quest, level: G.level, xp: G.xp, boons: G.boons, kills: G.kills, seen: G.seen, pages: G.pages,
+    wardDown: !W.props.gate.active, vaultOpen: !W.props.vaultGate.active, candles: W.props.candles.map(c => !!c.snuffed),
+    chests: [W.props.chest.opened, W.props.vaultChest.opened], tonics: tonics.map(t => t.taken), victory: G.mode === 'victory' || !!G.won,
+  };
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch (e) { /* private mode or full: play on without saving */ }
+}
+function readSave() { try { const d = JSON.parse(localStorage.getItem(SAVE_KEY)); return d && d.v === 1 ? d : null; } catch (e) { return null; } }
+function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { } }
+function applySave(d) {
+  Object.assign(G, { score: d.score, hearts: d.hearts, maxHearts: d.maxHearts, hasGale: d.hasGale, cleared: d.cleared, tonicsTaken: d.tonicsTaken || 0,
+    hedgeBurned: d.hedgeBurned, act2: d.act2, hasBind: d.hasBind, quest: d.quest, level: d.level, xp: d.xp, boons: d.boons, kills: d.kills, seen: d.seen, pages: d.pages, won: !!d.victory });
+  recomputeStats(); G.will = Math.min(G.maxWill, d.will ?? G.maxWill);
+  hud.score.textContent = String(G.score).padStart(7, '0'); drawHearts(); drawLevel(); updateBookBtn();
+  for (const k in ZONES) if (G.cleared[k]) { ZONES[k].sig.material.map = SIG_BLUE; ZONES[k].pillar.material.color.setHex(0x40c0ff); ZONES[k].pillar.material.opacity = 0.15; }
+  for (const h of HAUNTS) if (G.cleared[h.key]) { h.sig.material.map = SIG_BLUE; h.pillar.visible = false; h.pillar.userData.wisp.visible = false; }
+  if (d.wardDown) { const g = W.props.gate; g.active = false; g.col.off = true; g.mesh.visible = g.veil.visible = false; ZONES.C.sig.visible = ZONES.C.pillar.visible = true; }
+  if (G.act2) { moveNpc(npcs[0], 4.5, -66); ZONES.D.sig.visible = ZONES.D.pillar.visible = true; }
+  if (G.hedgeBurned) W.props.hedge.group.visible = false;
+  (d.candles || []).forEach((sn, i) => { const c = W.props.candles[i]; if (!sn || !c) return; c.snuffed = true; c.flame.visible = false; const li = W.lamps.indexOf(c.light); if (li >= 0) W.lamps.splice(li, 1); });
+  if (d.vaultOpen) { const g = W.props.vaultGate; g.active = false; g.col.off = true; g.mesh.visible = g.veil.visible = false; }
+  [W.props.chest, W.props.vaultChest].forEach((ch, i) => { if (d.chests && d.chests[i]) { ch.opened = true; ch.lid.rotation.z = -1.1; ch.lid.position.y += 0.25; ch.lid.position.x -= 0.4; } });
+  tonics.forEach((t, i) => { if (d.tonics && d.tonics[i]) { t.taken = true; t.s.visible = t.core.visible = false; } });
+  for (const pp of pageProps) if (G.pages[pp.pg.id]) { pp.taken = true; pp.s.visible = pp.sheet.visible = false; }
+  if (G.cleared.W9 && G.quest.rosary < 2) rosary.s.visible = rosary.core.visible = true;
+  player.pos.set(d.pos[0], 0, d.pos[1]); camYaw = camYawS = d.camYaw || 0; player.heading = d.heading ?? Math.PI; player.facing = facingFromHeading();
+  setObjective();
+}
+let saveT = 0;
+function autosave(dt) { if (G.mode !== 'explore') return; saveT += dt; if (saveT > 4) { saveT = 0; saveGame(); } }
+document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'explore') saveGame(); });
+
 // title
-tapBtn($('title'), () => {
+const SAVED = readSave();
+if (SAVED) {
+  $('titleBtns').classList.add('on'); $('pressTxt').style.display = 'none';
+  const ago = Math.max(1, Math.round((Date.now() - SAVED.at) / 60000));
+  $('saveInfo').textContent = `${SAVED.act2 ? 'Act II · The Wharf' : 'Act I · Old Town'} · LV ${SAVED.level} · saved ${ago < 60 ? ago + ' min' : Math.round(ago / 60) + ' h'} ago`;
+}
+let newArmed = false;
+tapBtn($('btnContinue'), () => { if (G.mode !== 'title') return; applySave(SAVED); beginGame(true); });
+tapBtn($('btnNew'), () => {
+  if (G.mode !== 'title') return;
+  if (!newArmed) { newArmed = true; $('btnNew').textContent = 'TAP AGAIN TO ERASE'; return; }
+  clearSave(); beginGame(false);
+});
+tapBtn($('title'), () => { if (!SAVED) beginGame(false); });
+function beginGame(resumed) {
   if (G.mode !== 'title') return;
   initAudio();
   $('title').classList.add('gone');
   document.body.classList.add('exp');
   G.mode = 'transition';
   const p = V3(), q = new THREE.Quaternion(); exploreCamTarget(p, q);
-  animateCam(p, q, 1.6, () => { G.mode = 'explore'; banner('BURNT OUT', 'in Old Town · 11:47 PM', 2.6, 'gold'); setTimeout(() => { if (G.mode === 'explore') hint('Drag anywhere to walk. Talk to Detective Marrow.', 5); }, 1500); });
-});
+  animateCam(p, q, 1.6, () => {
+    G.mode = 'explore';
+    if (resumed) { banner(curRegion || 'OLD TOWN', 'Welcome back', 2.2, 'gold'); return; }
+    banner('BURNT OUT', 'in Old Town · 11:47 PM', 2.6, 'gold'); setTimeout(() => { if (G.mode === 'explore') hint('Drag on the left to walk, drag on the right to turn the camera. Talk to Detective Marrow.', 6); }, 1500);
+  });
+}
 // for automated testing
-window.__game = { startActTwo, doorTo, armBind, castBind, KIT,  openRing, closeRing, ringPick, retreat, pullStragglers, get paused() { return paused; }, RPG, rpgApi, gainXp, pageProps, endEncounter, pickAt, render: () => renderer.render(scene, camera), interact, retryEncounter, ANCHORS, hurtPlayer, G, player, startEncounter, enemies, ENC, step, camera, renderer, scene, get E() { return E; }, shoot, castFlare, armFlare, ctl, spawnEnemy, fireBolt, dropWard, W };
+window.__game = { saveGame, readSave, get camYaw() { return camYaw; }, startActTwo, doorTo, armBind, castBind, KIT,  openRing, closeRing, ringPick, retreat, pullStragglers, get paused() { return paused; }, RPG, rpgApi, gainXp, pageProps, endEncounter, pickAt, render: () => renderer.render(scene, camera), interact, retryEncounter, ANCHORS, hurtPlayer, G, player, startEncounter, enemies, ENC, step, camera, renderer, scene, get E() { return E; }, shoot, castFlare, armFlare, ctl, spawnEnemy, fireBolt, dropWard, W };

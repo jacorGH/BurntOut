@@ -42,6 +42,12 @@ the fight plays like a light-gun arcade game: pop up, shoot, duck, shield and ca
 - **Bestiary**: each creature type becomes Studied at 3 kills (+20% damage) and Mastered at 8 (+40%).
 - Hits coming from off-screen now wind up a little longer, and the Hunter's Sense boon slows time when they do.
 
+## Exploring and saving
+- Drag on the left of the screen to walk; drag on the right to swing the camera round Cole (Q/E on a keyboard).
+- The game saves itself in this browser every few seconds while you explore, right after each fight, and when you leave the app.
+  It never saves mid-fight, so a fight you quit is waiting where you left it. The title screen offers CONTINUE or NEW GAME
+  (tap NEW GAME twice to erase the save).
+
 ## Fight controls (touch)
 - **Tap** an enemy to shoot (6 rounds; headshots deal double).
 - **Hold COVER** to duck. Ducking reloads and stops thrown blood bolts.
@@ -54,7 +60,7 @@ the fight plays like a light-gun arcade game: pop up, shoot, duck, shield and ca
 - **Drag** anywhere to look around; red arrows point at threats off-screen.
 - Shoot bolts out of the air, and shoot dropped hearts to collect them.
 
-Keyboard for desktop testing: WASD walk, F talk. In fights: click to shoot, Space cover,
+Keyboard for desktop testing: WASD walk, Q/E turn the camera, F talk. In fights: click to shoot, Space cover,
 Shift shield, Q flare, E gale, A/D switch cover, R reload.
 
 ## Art
@@ -66,8 +72,8 @@ Shift shield, Q flare, E gale, A/D switch cover, R reload.
 - `assets/tiles/`: wall and ground textures (brick, plaster, shop fronts, asphalt, sidewalk, cobbles, pier planks, slate, corrugated iron, river water).
 - `assets/props/`: drawn faces for dumpsters, crates, fish crates, barrels, the newsstand, the police car and the hearse.
 - `assets/icons/`: 42 HUD icons (icon sheets 1 to 3).
-- `assets/portraits/`: dialog portraits (Cole, Marrow, Teodor, Agnes, Mother Sanguine, Count Vesper; Maggie, Finn and Grub cropped from their sprites).
-- `assets/ui/`: title logo, dialog frame, boon card frame, Grimoire book (`grim.png` is the book with the spine painted out).
+- `assets/portraits/`: dialog portraits (Cole, Marrow, Teodor, Agnes, Maggie, Finn, Grub, Mother Sanguine, Count Vesper).
+- `assets/ui/`: key art behind the title (`keyart.jpg`), feature art behind the Act II ending (`feature.jpg`), title logo, dialog frame, boon card frame, Grimoire book (`grim.png` is the book with the spine painted out).
 - `assets/world/`: St. Varna church front (+ glow), blood-ward pattern, four sigils (red zones, gold cleared, cyan hauntings, violet pier), night sky.
 - Wharf props in `assets/props/`: rope post, net, bollard, lantern post, lobster pots, boat, barge side, FERRY CLOSED sign.
 - Anything missing falls back to the code-painted version, so the game still runs.

@@ -61,15 +61,19 @@ body.exp .tilt { display: block; }
 
 /* first-person hands */
 #gun, #hand { position: fixed; bottom: 0; pointer-events: none; display: none; transition: transform 0.15s; image-rendering: pixelated; }
-#gun { right: calc(4vw + env(safe-area-inset-right)); width: min(34vh, 260px, 40vw); }
-#hand { left: calc(4vw + env(safe-area-inset-left)); width: min(28vh, 200px, 30vw); transform: translateY(48%); }
+/* hand frames are all the same square canvas with the sleeve at the bottom centre, so swapping frames never jumps */
+#gun, #hand { --hs: min(46vh, 50vw, 340px); width: var(--hs); }
+/* the arms sit just inside the COVER and SHIELD buttons so neither hides them */
+#gun { right: calc(env(safe-area-inset-right) + 10vw); }
+#hand { left: calc(env(safe-area-inset-left) + 10vw); transform: translateY(6%); }
+@media (orientation: portrait) { #gun, #hand { --hs: min(34vh, 58vw, 340px); } #gun { right: 2vw; } #hand { left: 2vw; } }
 #gun canvas, #hand canvas, #gun img, #hand img { width: 100%; display: block; image-rendering: pixelated; }
 #gun.kick { animation: kick 0.14s; }
 #gun.down { transform: translateY(75%); }
-#hand.up { transform: translateY(8%); filter: drop-shadow(0 0 12px #6ff7ff); }
+#hand.up { transform: translateY(0); filter: drop-shadow(0 0 10px #6ff7ff); }
 #hand.cast { animation: cast 0.35s; }
 @keyframes kick { 0% { transform: translate(6%, 10%) rotate(-8deg); } 100% { transform: none; } }
-@keyframes cast { 0% { transform: translateY(0) scale(1.1); filter: drop-shadow(0 0 16px #ff8a30); } 100% { transform: translateY(50%); } }
+@keyframes cast { 0% { transform: translateY(-4%) scale(1.06); filter: drop-shadow(0 0 16px #ff8a30); } 100% { transform: translateY(6%); } }
 body.enc #gun, body.enc #hand { display: block; }
 
 /* top HUD */
@@ -352,3 +356,13 @@ body:not(.enc) .btn.bind { display: none !important; }
 #bossFace { grid-row: 1 / 3; height: 48px; image-rendering: pixelated; filter: drop-shadow(0 2px 0 #000); display: none; }
 #bossFace.on { display: block; }
 #bossBar #bossName { grid-column: 2; } #bossBar .track { grid-column: 2; }
+
+#titleBtns { display: none; margin-top: 18px; text-align: center; }
+#titleBtns.on { display: block; } #titleBtns .cta { margin: 0 6px; min-width: 170px; }
+#saveInfo { margin-top: 10px; font-size: 11px; color: #c8b8ff; letter-spacing: 1px; }
+/* key art behind the title, feature art behind the Act II victory */
+#title { background: linear-gradient(rgba(8, 4, 18, 0.25), rgba(8, 4, 18, 0.55) 55%, rgba(8, 4, 18, 0.92)), url(assets/ui/keyart.jpg) center 70% / cover no-repeat; justify-content: flex-start; padding-top: max(4vh, env(safe-area-inset-top)); }
+#title .tag, #title .press, #title .small { text-shadow: 0 2px 0 #000, 0 0 12px #000; }
+#title .tag { margin-top: auto; }
+#title .small { margin-bottom: max(3vh, env(safe-area-inset-bottom)); }
+#victory { background: linear-gradient(rgba(8, 4, 18, 0.35), rgba(8, 4, 18, 0.75)), url(assets/ui/feature.jpg) center / cover no-repeat; }

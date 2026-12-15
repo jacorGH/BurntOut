@@ -80,7 +80,8 @@
   <img id="logoImg" src="assets/ui/logo.png" alt="BURNT OUT in Old Town" onerror="this.remove();document.getElementById('logoTxt').style.display='block'">
   <div id="logoTxt" style="display:none"><div class="logo">BURNT OUT</div><div class="logoSub">in Old Town</div></div>
   <div class="tag">One tired wizard. One long night. Guns, wards, and things that bite.</div>
-  <div class="press">TAP TO BEGIN</div>
+  <div class="press" id="pressTxt">TAP TO BEGIN</div>
+  <div id="titleBtns"><button id="btnContinue" class="cta">CONTINUE</button><button id="btnNew" class="cta ghost">NEW GAME</button><div id="saveInfo"></div></div>
   <div class="small">Best in landscape · sound on</div>
 </div>
 <div id="results" class="screen">
@@ -121,7 +122,8 @@
 <div id="helpPanel" class="screen">
   <div class="panel help scroll">
     <div class="pTitle">CONTROLS</div>
-    <p><b>Walking:</b> drag anywhere to move. Tap the round button to talk, open or fight.</p>
+    <p><b>Walking:</b> drag on the left of the screen to move, drag on the right to turn the camera. Tap the round button to talk, open or fight.</p>
+    <p><b>Saving:</b> the game saves itself every few seconds while you explore and after every fight. Pick CONTINUE on the title screen.</p>
     <p><b>Fights:</b> tap to shoot, drag to look around. Hold COVER to duck and reload. Hold SHIELD to block; raise it as a hit lands to parry. FLARE: tap it, then tap a target. GALE pushes everything back. ◀ ▶ change cover. RECALL slows time.</p>
     <p><b>Menu:</b> swipe with both thumbs at once, tap ☰, or press Esc.</p>
     <button id="helpClose" class="cta">BACK</button>
