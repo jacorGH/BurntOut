@@ -35,15 +35,23 @@ const STYLES = {
 const NEON = ['#ff4fa3', '#43f2ff', '#8cff5a', '#ffb43c', '#b06bff'];
 
 // Hand-drawn tiles (assets/tiles), handed in by main.js; null = paint everything in code.
-let TILES = null;
+let TILES = null, EX = {};
+// a hand-drawn prop face composited over a solid fill, so box sides stay opaque
+function propFace(name, fill) {
+  const img = EX['prop:' + name]; if (!img) return null;
+  const c = canvas(img.width, img.height), g = c.getContext('2d');
+  g.fillStyle = fill; g.fillRect(0, 0, img.width, img.height); g.drawImage(img, 0, 0);
+  return tex(c);
+}
+const exTex = (name, rep) => EX[name] ? tex(EX[name], rep) : null;
 const tintCache = {};
 const TINT = { brick: null, brown: '#c4a488', stone: null, plaster: '#9cc4bc', cream: '#e8d8b0' };
 function tile(name, tint) {
   const key = name + (tint || '');
   if (tintCache[key]) return tintCache[key];
-  const c = canvas(32, 32), g = c.getContext('2d');
-  g.drawImage(TILES[name], 0, 0);
-  if (tint) { g.globalCompositeOperation = 'multiply'; g.fillStyle = tint; g.fillRect(0, 0, 32, 32); g.globalCompositeOperation = 'source-over'; }
+  const src = TILES[name], c = canvas(src.width, src.height), g = c.getContext('2d');
+  g.drawImage(src, 0, 0);
+  if (tint) { g.globalCompositeOperation = 'multiply'; g.fillStyle = tint; g.fillRect(0, 0, src.width, src.height); g.globalCompositeOperation = 'destination-in'; g.drawImage(src, 0, 0); g.globalCompositeOperation = 'source-over'; }
   return (tintCache[key] = c);
 }
 function facadeTiles(len, h, style, shop, seed) {
@@ -69,6 +77,10 @@ function facadeTiles(len, h, style, shop, seed) {
         const name = k < 0.34 ? 'brick-lit' : k < 0.86 ? 'brick-dark' : 'brick-boarded';
         g.drawImage(tile(name, tint), x, y0);
         if (name === 'brick-lit') ge.drawImage(TILES['brick-lit-glow'], x, y0);
+      } else if (TILES['plaster-lit']) {
+        const name = f === 0 && k > 0.8 ? 'grime' : k < 0.34 ? 'plaster-lit' : 'plaster-dark';
+        g.drawImage(tile(name, tint), x, y0);
+        if (name === 'plaster-lit' && TILES['plaster-lit-glow']) ge.drawImage(TILES['plaster-lit-glow'], x, y0);
       } else {
         const wx = x + 10, wy = y0 + 9;
         g.fillStyle = s.trim; g.fillRect(wx - 1, wy - 1, 14, 17); g.fillRect(wx - 2, wy + 15, 16, 2);
@@ -204,7 +216,8 @@ function churchFacade() {
 }
 
 function groundTex(kind) {
-  if (TILES && TILES[kind]) return TILES[kind];
+  const alias = { roof: 'slate' }[kind] || kind;
+  if (TILES && TILES[alias]) return TILES[alias];
   const r = rng(kind.length * 99), c = canvas(32, 32), g = c.getContext('2d');
   if (kind === 'asphalt') {
     noiseFill(g, 32, 32, '#24232b', 0.35, r);
@@ -224,8 +237,8 @@ function groundTex(kind) {
 
 function simpleTex(w, h, fn) { const c = canvas(w, h); fn(c.getContext('2d'), w, h); return tex(c); }
 
-export function buildWorld(scene, tiles) {
-  TILES = tiles || null;
+export function buildWorld(scene, tiles, extra) {
+  TILES = tiles || null; EX = extra || {};
   const W = { colliders: [], solids: [], buildings: [], lamps: [], anim: [], props: {} };
   const lamb = (o) => new THREE.MeshLambertMaterial(o);
 
@@ -235,7 +248,8 @@ export function buildWorld(scene, tiles) {
   const swTex = groundTex('sidewalk'), cobTex = groundTex('cobble');
   function slab(x0, x1, z0, z1, t, y = 0.08) {
     const w = x1 - x0, d = z1 - z0;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, y, d), lamb({ map: tex(t, [w / 4, d / 4]) }));
+    const tm = t === EX.cobble ? 2.2 : 4; // the hand-drawn cobbles are big stones: tile them tighter
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, y, d), lamb({ map: tex(t, [w / (tm * t.width / t.height), d / tm]) }));
     m.position.set((x0 + x1) / 2, y / 2, (z0 + z1) / 2); scene.add(m); W.solids.push(m);
   }
   for (const s of [-1, 1]) {
@@ -264,6 +278,11 @@ export function buildWorld(scene, tiles) {
     scene.add(m);
   }
 
+  // hand-drawn water where we have it, flat dark water where we don't
+  function waterMat(rep, color) {
+    const t = exTex('water', rep);
+    return t ? new THREE.MeshPhongMaterial({ map: t, color: 0x9aa8c0, specular: 0x6688cc, shininess: 80, emissive: 0x000000 }) : new THREE.MeshPhongMaterial({ color, specular: 0x6688bb, shininess: 70 });
+  }
   // ---- buildings ----------------------------------------------------------
   const roofMat = lamb({ map: tex(groundTex('roof'), [4, 4]) });
   let seed = 1;
@@ -365,6 +384,27 @@ export function buildWorld(scene, tiles) {
   const glassTex = simpleTex(16, 8, (g) => { g.fillStyle = '#121a2a'; g.fillRect(0, 0, 16, 8); g.fillStyle = '#3a5078'; g.fillRect(1, 1, 3, 2); g.fillRect(9, 1, 2, 2); g.fillStyle = '#0a0a10'; g.fillRect(7, 0, 1, 8); });
   function car(x, z, alongX, color, kind = '') {
     const len = 4.4, wid = 1.8, g = new THREE.Group();
+    const side = (kind === 'police' || kind === 'hearse') && EX['prop:' + kind];
+    if (side) {
+      const t = tex(side), L = kind === 'hearse' ? 5.2 : len, H = L * side.height / side.width;
+      const sm = new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
+      const core = new THREE.Mesh(new THREE.BoxGeometry(alongX ? L * 0.9 : wid * 0.96, H * 0.5, alongX ? wid * 0.96 : L * 0.9), lamb({ color: 0x1c1c22 }));
+      core.position.y = H * 0.3; g.add(core);
+      for (const sgn of [-1, 1]) {
+        const p = new THREE.Mesh(new THREE.PlaneGeometry(L, H), sm);
+        if (alongX) { p.position.set(0, H / 2, sgn * wid / 2); } else { p.rotation.y = Math.PI / 2; p.position.set(sgn * wid / 2, H / 2, 0); }
+        g.add(p);
+      }
+      if (kind === 'police') {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 0.3 : 1.2, 0.15, alongX ? 1.2 : 0.3), lamb({ color: 0x000000, emissive: 0xff2030 }));
+        bar.position.y = H * 0.95; g.add(bar); W.anim.push({ t: 'police', m: bar });
+      }
+      const hl = lamb({ color: 0x000000, emissive: 0xfff0c0 });
+      for (const b of [-0.6, 0.6]) { const h = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 0.05 : 0.35, 0.18, alongX ? 0.35 : 0.05), hl); h.position.set(alongX ? L * 0.46 : b, 0.75, alongX ? b : L * 0.46); g.add(h); }
+      g.position.set(x, 0, z);
+      const hx = (alongX ? L : wid) / 2, hz = (alongX ? wid : L) / 2;
+      return solidProp(g, x - hx, x + hx, z - hz, z + hz, 1.5, true);
+    }
     const bodyTex = simpleTex(32, 8, (c) => {
       c.fillStyle = color; c.fillRect(0, 0, 32, 8); c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(0, 6, 32, 2); c.fillRect(12, 0, 1, 6); c.fillRect(20, 0, 1, 6);
       c.fillStyle = 'rgba(255,255,255,0.2)'; c.fillRect(0, 0, 32, 1);
@@ -391,24 +431,33 @@ export function buildWorld(scene, tiles) {
     return solidProp(g, x - hx, x + hx, z - hz, z + hz, 1.5, true);
   }
   const dumpTex = simpleTex(16, 8, (c) => { const r = rng(3); noiseFill(c, 16, 8, '#2f5a3a', 0.4, r); c.fillStyle = '#6b4a2a'; for (let i = 0; i < 6; i++) c.fillRect((r() * 16) | 0, (r() * 8) | 0, 2, 1); c.fillStyle = '#1e3a26'; c.fillRect(0, 0, 16, 1); });
+  const DF = propFace('dumpster-front', '#141a16'), DS = propFace('dumpster-side', '#141a16');
   function dumpster(x, z, alongX) {
     const w = alongX ? 1.8 : 1.3, d = alongX ? 1.3 : 1.8;
     const g = new THREE.Group();
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w, 1.25, d), lamb({ map: dumpTex })); b.position.y = 0.66; g.add(b);
-    const lid = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.1, d + 0.08), lamb({ color: 0x1a2c20 })); lid.position.y = 1.32; g.add(lid);
+    if (DF) { // hand-drawn faces: long sides show the front, short sides the side view
+      const L = lamb({ map: DF }), S = lamb({ map: DS }), top = lamb({ color: 0x1c1e22 });
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, d), alongX ? [S, S, top, top, L, L] : [L, L, top, top, S, S]); b.position.y = 0.7; g.add(b);
+    } else {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, 1.25, d), lamb({ map: dumpTex })); b.position.y = 0.66; g.add(b);
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.1, d + 0.08), lamb({ color: 0x1a2c20 })); lid.position.y = 1.32; g.add(lid);
+    }
     g.position.set(x, 0, z);
     return solidProp(g, x - w / 2, x + w / 2, z - d / 2, z + d / 2, 1.37, true);
   }
   const crateTex = simpleTex(8, 8, (c) => { c.fillStyle = '#7a5530'; c.fillRect(0, 0, 8, 8); c.fillStyle = '#4e341c'; c.fillRect(0, 0, 8, 1); c.fillRect(0, 7, 8, 1); c.fillRect(0, 0, 1, 8); c.fillRect(7, 0, 1, 8); c.fillRect(1, 1, 6, 6); c.fillStyle = '#8f6438'; c.fillRect(2, 2, 4, 4); c.fillStyle = '#4e341c'; for (let i = 1; i < 7; i++) c.fillRect(i, i, 1, 1); });
+  const CF = propFace('crate', '#3a2614');
   function crates(x, z, w, d, h = 1.3) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lamb({ map: crateTex })); m.material.map = crateTex.clone(); m.material.map.wrapS = m.material.map.wrapT = THREE.RepeatWrapping; m.material.map.repeat.set(Math.max(1, Math.round(w / 0.7)), Math.max(1, Math.round(h / 0.7)));
+    const ct = CF || crateTex;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lamb({ map: ct })); m.material.map = ct.clone(); m.material.map.wrapS = m.material.map.wrapT = THREE.RepeatWrapping; m.material.map.repeat.set(Math.max(1, Math.round(Math.max(w, d) / (CF ? 1.1 : 0.7))), Math.max(1, Math.round(h / (CF ? 1.1 : 0.7))));
     m.position.set(x, h / 2, z);
     return solidProp(m, x - w / 2, x + w / 2, z - d / 2, z + d / 2, h, true);
   }
   const fireTex = tex(glowTexCanvas(64, 'rgba(255,240,180,1)', 'rgba(255,110,30,0.6)'));
   W.fireTex = fireTex;
+  const BF = propFace('barrel', '#2a1a12'); if (BF) { BF.wrapS = THREE.RepeatWrapping; BF.repeat.x = 2; }
   function barrel(x, z, fire) {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.0, 8), lamb({ color: 0x5a3a28 })); m.position.set(x, 0.5, z);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.0, 10), BF ? [lamb({ map: BF }), lamb({ color: 0x2a1a12 }), lamb({ color: 0x2a1a12 })] : lamb({ color: 0x5a3a28 })); m.position.set(x, 0.5, z);
     solidProp(m, x - 0.35, x + 0.35, z - 0.35, z + 0.35, 1.0, false);
     if (fire) {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: fireTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
@@ -424,14 +473,16 @@ export function buildWorld(scene, tiles) {
     solidProp(m, x0, x1, z0, z1, 1.4, false);
   }
   // start area
-  car(3.5, 42, false, '#1a1a22', 'police');
+  car(3.6, 42.2, true, '#1a1a22', 'police');
   barricade(-9, 9, 50.4, 51.2);
   car(-3.2, 30, false, '#3a4a6a'); dumpster(-8, 24, false); crates(8, 28, 1.2, 1.2, 1.0);
   // newsstand
   {
-    const ns = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.2, 3), lamb({ color: 0x2a4a3a })); ns.position.set(8.1, 1.1, 12);
-    solidProp(ns, 7.4, 8.8, 10.5, 13.5, 2.2, false);
-    const sg = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.4), lamb({ color: 0x000000, emissive: 0xffb43c })); sg.position.set(7.38, 2.0, 12); sg.rotation.y = -Math.PI / 2; scene.add(sg);
+    const NF = propFace('newsstand', '#1c1610'), nh = NF ? 2.4 : 2.2;
+    const nsm = NF ? [lamb({ color: 0x2a2018 }), lamb({ map: NF }), lamb({ color: 0x3a2c20 }), lamb({ color: 0x2a2018 }), lamb({ color: 0x2a2018 }), lamb({ color: 0x2a2018 })] : lamb({ color: 0x2a4a3a });
+    const ns = new THREE.Mesh(new THREE.BoxGeometry(1.4, nh, 3), nsm); ns.position.set(8.1, nh / 2, 12);
+    solidProp(ns, 7.4, 8.8, 10.5, 13.5, nh, false);
+    if (!NF) { const sg = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.4), lamb({ color: 0x000000, emissive: 0xffb43c })); sg.position.set(7.38, 2.0, 12); sg.rotation.y = -Math.PI / 2; scene.add(sg); }
   }
   // Encounter A: Rook Street (west)
   car(-24.5, -0.2, false, '#d9b21c', 'taxi');
@@ -488,8 +539,8 @@ export function buildWorld(scene, tiles) {
   }
   // ---- Canal Walk (long alley east, canal on the east side) -------------------------
   {
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(4, 60.8), new THREE.MeshPhongMaterial({ color: 0x0a1424, specular: 0x6688bb, shininess: 70 }));
-    water.rotation.x = -Math.PI / 2; water.position.set(52, 0.03, -39.6); scene.add(water);
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(4, 60.8), waterMat([1, 15], 0x0a1424));
+    water.rotation.x = -Math.PI / 2; water.position.set(52, 0.03, -39.6); scene.add(water); W.anim.push({ t: 'water', m: water });
     const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.0, 60.8), postMat); rail.position.set(50.06, 0.5, -39.6); scene.add(rail);
     for (let z = -10; z > -70; z -= 3) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.05, 0.14), postMat); p.position.set(50.06, 0.52, z); scene.add(p); }
     W.colliders.push({ x0: 50, x1: 54, z0: -70, z1: -9.2, h: 1.0 });
@@ -586,6 +637,7 @@ export function buildWorld(scene, tiles) {
     // Bell Street (behind the church)
     slab(-9, -6, -108, -86, swTex); slab(6, 9, -108, -86, swTex);
     for (let z = -92; z > -106; z -= 4) dash(0, z, false);
+    car(-3.2, -100, true, '#101014', 'hearse');
     [[-60, -9, -108, -86, 10, 'brick', 1], [9, 60, -108, -86, 11, 'stone', 1],
      // north bank
      [-140, -70, -200, -134, 7, 'brown', 1], [-70, -40, -170, -134, 10, 'brick', 1], [-40, -14, -214, -164, 9, 'stone', 1],
@@ -593,7 +645,7 @@ export function buildWorld(scene, tiles) {
      [23, 70, -186, -134, 9, 'cream', 1], [20, 60, -224, -212, 10, 'brick', 0], [50, 60, -212, -186, 10, 'stone', 1],
      [60, 140, -200, -134, 7, 'brick', 1]].forEach(b => building(...b));
     // the river
-    const river = new THREE.Mesh(new THREE.PlaneGeometry(280, 16), new THREE.MeshPhongMaterial({ color: 0x0a1222, specular: 0x6688cc, shininess: 80, emissive: 0x020610 }));
+    const river = new THREE.Mesh(new THREE.PlaneGeometry(280, 16), waterMat([50, 4], 0x0a1222)); river.material.emissive.setHex(0x020610);
     river.rotation.x = -Math.PI / 2; river.position.set(0, -0.05, -116); scene.add(river);
     W.anim.push({ t: 'water', m: river });
     const quay = lamb({ color: 0x3a3842 });
@@ -622,7 +674,8 @@ export function buildWorld(scene, tiles) {
     slab(-40, -14, -164, -134, cobTex, 0.06);
     for (const [x, z, col] of [[-34, -142, 0x6a2a2a], [-34, -156, 0x2a4a6a], [-20, -148, 0x5a5a2a]]) {
       const t = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 2.4), lamb({ color: col })); t.position.set(x, 2.6, z); scene.add(t);
-      crates(x, z + 0.4, 2.6, 0.9, 0.9);
+      const fc = crates(x, z + 0.4, 2.6, 0.9, 0.9), FC = propFace('fishcrates', '#2a1c10');
+      if (FC) { const cm = fc.material; fc.material = [cm, cm, lamb({ color: 0x3a2614 }), cm, lamb({ map: FC }), lamb({ map: FC })]; }
       for (const dx of [-1.5, 1.5]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.6, 0.08), postMat); p.position.set(x + dx, 1.3, z - 0.9); scene.add(p); }
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.4 })); s.position.set(x, 2.4, z); s.scale.set(2.4, 2.4, 1); scene.add(s);
     }
@@ -634,7 +687,7 @@ export function buildWorld(scene, tiles) {
     dumpster(21.0, -155, false); barrel(22.3, -170, true);
     slab(20, 50, -212, -186, cobTex, 0.05);
     crates(24.5, -194, 1.0, 1.8); crates(24.5, -203, 1.0, 1.8); crates(34.5, -196, 1.0, 1.8); crates(34.5, -204, 1.0, 1.8);
-    for (const [x, z] of [[42, -192], [44, -206]]) { const c2 = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.6, 5), lamb({ color: 0x5a2a24 })); c2.position.set(x, 1.3, z); solidProp(c2, x - 1.2, x + 1.2, z - 2.5, z + 2.5, 2.6, true); }
+    for (const [x, z] of [[42, -192], [44, -206]]) { const it = exTex('iron', [3, 2]), c2 = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.6, 5), it ? lamb({ map: it, color: 0xc89080 }) : lamb({ color: 0x5a2a24 })); c2.position.set(x, 1.3, z); solidProp(c2, x - 1.2, x + 1.2, z - 2.5, z + 2.5, 2.6, true); }
     barrel(29, -190, true); barrel(47, -210, true);
     for (const [x, z] of [[27, -208], [46, -188]]) lamp(x, z, [0, 0]);
     W.props.seals.w9 = thornWall(20, 23, -185.7, -185.1, false);
@@ -642,8 +695,8 @@ export function buildWorld(scene, tiles) {
     for (const z of [-142, -156]) { lamp(-3.6, z, [1, 0]); }
     const plank = simpleTex(16, 16, (c) => { const r = rng(21); noiseFill(c, 16, 16, '#4a3626', 0.3, r); c.fillStyle = '#2a1c12'; for (let y = 0; y < 16; y += 4) c.fillRect(0, y, 16, 1); });
     plank.wrapS = plank.wrapT = THREE.RepeatWrapping; plank.repeat.set(14, 19);
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(28, 0.1, 38), lamb({ map: plank })); pier.position.set(0, 0.03, -187); scene.add(pier); W.solids.push(pier);
-    const harbor = new THREE.Mesh(new THREE.PlaneGeometry(120, 40), new THREE.MeshPhongMaterial({ color: 0x08101e, specular: 0x5070a0, shininess: 70 }));
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(28, 0.1, 38), lamb({ map: exTex('planks', [10, 19]) || plank })); pier.position.set(0, 0.03, -187); scene.add(pier); W.solids.push(pier);
+    const harbor = new THREE.Mesh(new THREE.PlaneGeometry(120, 40), waterMat([22, 10], 0x08101e)); W.anim.push({ t: 'water', m: harbor });
     harbor.rotation.x = -Math.PI / 2; harbor.position.set(0, -0.05, -226); scene.add(harbor);
     W.colliders.push({ x0: -20, x1: 20, z0: -250, z1: -206.5, h: 0.5 });
     for (const x of [-13, 13]) for (let z = -172; z > -206; z -= 6) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 0.8, 6), iron); b.position.set(x, 0.4, z); scene.add(b); }
@@ -674,7 +727,7 @@ export function buildWorld(scene, tiles) {
 export function updateWorldAnim(W, t, dt, center) {
   for (const a of W.anim) {
     if (a.t === 'fire') { const f = 1 + Math.sin(t * 17 + a.o) * 0.12 + Math.sin(t * 7.3 + a.o) * 0.1, k = a.s || 1; a.m.scale.set(1.3 * f * k, 1.8 * (2 - f) * k, 1); }
-    else if (a.t === 'water') a.m.material.emissive.setRGB(0.008 + Math.sin(t * 1.3) * 0.004, 0.02, 0.05);
+    else if (a.t === 'water') { a.m.material.emissive.setRGB(0.008 + Math.sin(t * 1.3) * 0.004, 0.02, 0.05); if (a.m.material.map) { a.m.material.map.offset.x += dt * 0.02; a.m.material.map.offset.y = Math.sin(t * 0.4) * 0.05; } }
     else if (a.t === 'police') a.m.material.emissive.setHex(Math.floor(t * 3) % 2 ? 0xff2030 : 0x2050ff);
     else if (a.t === 'gate' && a.m.visible) { a.tex.offset.y -= dt * 0.15; a.tex.offset.x = Math.sin(t * 0.7) * 0.05; a.m.material.opacity = 0.75 + Math.sin(t * 3) * 0.2; }
   }

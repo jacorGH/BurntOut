@@ -32,13 +32,18 @@ const fillLight = new THREE.PointLight(0xc8c0ff, 0, 34, 1.0); scene.add(fillLigh
 
 // Hand-drawn city tiles (assets/tiles); the world falls back to code-painted walls if any are missing.
 const TILE_NAMES = ['brick', 'stone', 'brick-lit', 'brick-dark', 'brick-boarded', 'shop', 'asphalt', 'sidewalk', 'brick-lit-glow', 'shop-glow'];
-const tileImgs = {};
-await Promise.all(TILE_NAMES.map((n) => new Promise((ok) => {
+// optional extras: each is used where present, and code-painted otherwise
+const TILE_EXTRA = ['plaster-lit', 'plaster-dark', 'plaster-lit-glow', 'cobble', 'planks', 'slate', 'grime', 'iron', 'water'];
+const PROP_NAMES = ['dumpster-front', 'dumpster-side', 'crate', 'fishcrates', 'barrel', 'newsstand', 'police', 'hearse'];
+const tileImgs = {}, extraImgs = {};
+const loadInto = (dict, key, src) => new Promise((ok) => {
   const i = new Image();
-  i.onload = () => { const c = SP.canvas(i.width, i.height); c.getContext('2d').drawImage(i, 0, 0); tileImgs[n] = c; ok(); };
-  i.onerror = () => ok(); i.src = `assets/tiles/${n}.png`;
-})));
-const W = buildWorld(scene, Object.keys(tileImgs).length === TILE_NAMES.length ? tileImgs : null);
+  i.onload = () => { const c = SP.canvas(i.width, i.height); c.getContext('2d').drawImage(i, 0, 0); dict[key] = c; ok(); };
+  i.onerror = () => ok(); i.src = src;
+});
+await Promise.all([...TILE_NAMES.map((n) => loadInto(tileImgs, n, `assets/tiles/${n}.png`)),
+  ...TILE_EXTRA.map((n) => loadInto(extraImgs, n, `assets/tiles/${n}.png`)), ...PROP_NAMES.map((n) => loadInto(extraImgs, 'prop:' + n, `assets/props/${n}.png`))]);
+const W = buildWorld(scene, Object.keys(tileImgs).length === TILE_NAMES.length ? Object.assign(tileImgs, extraImgs) : null, extraImgs);
 
 // ---------------------------------------------------------------- sprites
 function texFrom(c) {
@@ -63,7 +68,7 @@ async function sheetAtlas(name, meta) {
   for (let i = 0; i < W * H; i++) mask[i] = d[i * 4 + 3] > 0 ? 1 : 0;
   return { canvas: c, glow: g, mask, fw: meta.fw, fh: meta.fh, n: meta.n, W };
 }
-const ART = { cole: 1.85, zombie: 1.95, vampire: 1.9, ghoul: 1.75, wraith: 2.0, sanguine: 3.0, towns: 1.8, folk: 1.8 }; // world height (m) of each sheet's frame
+const ART = { cole: 2.05, zombie: 1.95, vampire: 1.9, ghoul: 1.75, wraith: 2.0, sanguine: 3.0, towns: 1.8, folk: 1.8, chapel: 1.85, drowned: 1.95, count: 3.0 }; // world height (m) of each sheet's frame
 const loaded = {};
 try {
   const meta = await (await fetch('assets/sprites/sprites.json')).json();
@@ -74,10 +79,14 @@ const KIT = {
   zombie: loaded.zombie || kit(SP.zombieAtlas()), ghoul: loaded.ghoul || kit(SP.ghoulAtlas()), vampire: loaded.vampire || kit(SP.vampireAtlas()),
   wraith: loaded.wraith || kit(SP.wraithAtlas()), boss: loaded.sanguine || kit(SP.bossAtlas()),
   maggie: loaded.folk || kit(SP.vendorAtlas()), finn: loaded.folk || kit(SP.ferrymanAtlas()),
-  agnes: kit(SP.nunAtlas()), grub: kit(SP.ferrymanAtlas()),
+  agnes: loaded.chapel || kit(SP.nunAtlas()), grub: loaded.chapel || kit(SP.ferrymanAtlas()),
 };
-KIT.drowned = KIT.zombie; // same body, river-soaked tint
-KIT.count = loaded.vampire ? kit(loaded.vampire.atlas, loaded.vampire.atlas.fh / 2.9) : kit(SP.vampireAtlas(), 36 / 2.9);
+// the Drowned has its own sheet (rise, walk A/B, raise, swipe, spit, hurt); without it, a tinted zombie
+KIT.drowned = loaded.drowned || KIT.zombie;
+KIT.count = loaded.count || (loaded.vampire ? kit(loaded.vampire.atlas, loaded.vampire.atlas.fh / 2.9) : kit(SP.vampireAtlas(), 36 / 2.9));
+// Cole v2 sheet: walk 6 frames front (0-5), back (6-11), right (12-17); idle breathing 18-21, hurt 22, cast 23
+const COLE6 = !!loaded.cole && loaded.cole.atlas.n === 24;
+const DROWNED_MAP = loaded.drowned ? [1, 2, 3, 4, 6, 5] : null; // generic walkA, walkB, raise, swipe, hurt, spit -> sheet
 function makeSprite(k) {
   const map = k.map.clone(), glow = k.glow.clone();
   const mat = new THREE.MeshLambertMaterial({ map, emissiveMap: glow, emissive: 0xffffff, transparent: true, alphaTest: 0.01 });
@@ -111,6 +120,32 @@ const SHADOW_TEX = (() => { const c = SP.canvas(32, 32), g = c.getContext('2d');
 const SHADOW_GEO = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 function makeShadow(w, d = w * 0.55) { const m = new THREE.Mesh(SHADOW_GEO, new THREE.MeshBasicMaterial({ map: SHADOW_TEX, transparent: true, depthWrite: false, opacity: 0.55 })); m.scale.set(w, 1, d); m.renderOrder = 1; scene.add(m); return m; }
 const glowMat = (color, op = 1) => new THREE.SpriteMaterial({ map: W.glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: op });
+
+// ---------------------------------------------------------------- sprite effects (assets/fx: 8 rows x 4 frames)
+const FX = await (async () => {
+  try {
+    const meta = await (await fetch('assets/fx/fx.json')).json();
+    const t = await new THREE.TextureLoader().loadAsync('assets/fx/fx.png');
+    t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
+    return { t, meta };
+  } catch (e) { console.warn('fx', e); return null; }
+})();
+const fxList = [];
+function fx(name, pos, size = 1.2, dur = 0.4, add = false) {
+  if (!FX) return; const row = FX.meta.rows.indexOf(name); if (row < 0) return;
+  const R = FX.meta.rows.length, map = FX.t.clone();
+  map.repeat.set(1 / 4, 1 / R); map.offset.set(0, 1 - (row + 1) / R);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }));
+  s.scale.set(size * FX.meta.cw / FX.meta.ch, size, 1); s.position.copy(pos); s.renderOrder = 3; s.material.rotation = 0;
+  scene.add(s); fxList.push({ s, map, t: 0, dur });
+}
+function updateFx(dt) {
+  for (const f of fxList.slice()) {
+    f.t += dt; const k = Math.floor(f.t / f.dur * 4);
+    if (k >= 4) { scene.remove(f.s); f.s.material.dispose(); f.map.dispose(); fxList.splice(fxList.indexOf(f), 1); continue; }
+    f.map.offset.x = k / 4;
+  }
+}
 
 // ---------------------------------------------------------------- particles
 const PN = 500;
@@ -176,7 +211,7 @@ function drawLevel() {
   $('lvTxt').textContent = 'LV ' + G.level;
   $('xpFill').style.width = clamp((G.xp - pv) / (nx - pv) * 100, 0, 100) + '%';
 }
-const player = { pos: V3(0, 0, 46), vel: V3(), facing: 'up', walk: 0, moving: false, turnT: 0, stopT: 0, mesh: makeSprite(KIT.player), shadow: null };
+const player = { pos: V3(0, 0, 46), vel: V3(), facing: 'up', walk: 0, moving: false, turnT: 0, stopT: 0, pose: 0, poseT: 0, mesh: makeSprite(KIT.player), shadow: null };
 player.shadow = makeShadow(1.1);
 
 // NPCs
@@ -200,23 +235,26 @@ npcs[0].act2Lines = [
   'MARROW: The church\'s back door opens onto Bell Street and the Iron Bridge. The Wharf is on the other side. Go.',
 ];
 npcs.push(
-  { name: 'Agnes', kit: KIT.agnes, pos: V3(-24, 0, -152), lines: () => agnesLines() },
-  { name: 'Maggie', kit: KIT.maggie, frames: loaded.folk ? [2] : [0, 1], pos: V3(-30.5, 0, -145.5), lines: [
+  { name: 'Agnes', kit: KIT.agnes, frames: loaded.chapel ? [0, 1] : [0, 1], pos: V3(-24, 0, -152), lines: () => agnesLines() },
+  { name: 'Maggie', kit: KIT.maggie, frames: [0, 1], pos: V3(-30.5, 0, -145.5), lines: [
     'MAGGIE: Fish? No. Nothing in that river is fit to eat tonight.',
     'MAGGIE: The drowned came up the drains in Warehouse 9 first. Then they came up everywhere.',
     'MAGGIE: Sister Agnes has been praying by the saint all night. Go see her, she\'ll want a word.',
   ] },
-  { name: 'Finn', kit: KIT.finn, frames: loaded.folk ? [3] : [0, 1], pos: V3(-18, 0, -131.6), lines: [
+  { name: 'Finn', kit: KIT.finn, frames: loaded.folk ? [2, 3] : [0, 1], pos: V3(-18, 0, -131.6), lines: [
     'FINN: Evening, wizard. Want a song? I only know sad ones tonight.',
     'FINN: The Count\'s bats come in a fan, low and fast. Duck, or put up that blue shield.',
     'FINN: Going to the pier? Stay behind the crates. Everyone who stood in the open is in the river now.',
   ] },
-  { name: 'Grub', kit: KIT.grub, pos: V3(7.5, 0, -128.6), lines: [
+  { name: 'Grub', kit: KIT.grub, frames: loaded.chapel ? [2, 3] : [0, 1], pos: V3(7.5, 0, -128.6), lines: [
     'GRUB: Ferry\'s shut. River\'s full of the drowned tonight, every sailor the Count ever fed to the water.',
     'GRUB: They climb up slow and spit brine. Hit \'em in the head, or chain \'em with that BIND trick and let \'em drip.',
     'GRUB: His bats come in a fan. Duck behind something, or put up that blue shield of yours.',
   ] },
 );
+// gold "!" over anyone with something new to say
+{ const qt = iconTex('quest'); for (const n of npcs) { n.mark = new THREE.Sprite(new THREE.SpriteMaterial({ map: qt, transparent: true, alphaTest: 0.2 })); n.mark.scale.set(0.55, 0.55, 1); n.mark.renderOrder = 4; n.mark.visible = false; scene.add(n.mark); } }
+npcs.find(n => n.name === 'Agnes').news = () => G.quest.rosary === 0 || G.quest.rosary === 2;
 function agnesLines() {
   const q = G.quest;
   if (q.rosary === 0) { q.rosary = 1; setObjective(); return [
@@ -757,8 +795,8 @@ function interact() {
 }
 function burnHedge() {
   if (G.hedgeBurned || G.will < 30) { if (G.will < 30) hint('Not enough will.', 1.5); return; }
-  G.will -= 30; G.hedgeBurned = true; sfx.flare(); sfx.burn();
-  const h = W.props.hedge;
+  G.will -= 30; G.hedgeBurned = true; sfx.flare(); sfx.burn(); if (COLE6) { player.pose = 23; player.poseT = 0.7; }
+  const h = W.props.hedge; fx('fire', V3(14, 1.4, 19), 4, 0.7, true);
   let k = 0;
   const iv = setInterval(() => {
     burst(V3(14 + rand(-0.4, 0.4), rand(0.3, 2.4), rand(17.3, 20.7)), Math.random() < 0.5 ? 0xff8a30 : 0xffd060, 6, 2, 3, -1, 0.8);
@@ -805,11 +843,11 @@ function updateExplore(dt) {
     if (nf !== player.facing) { player.facing = nf; player.turnT = 0.12; }
   }
   if (player.moving) {
-    // one animation frame per 0.6 m travelled, so feet never skate
+    // frames advance with distance travelled, so feet never skate (6-frame cycle: 0.3 m a frame)
     const before = Math.floor(player.walk);
-    player.walk += spd * dt / 0.6;
+    player.walk += spd * dt / (COLE6 ? 0.3 : 0.6);
     const now = Math.floor(player.walk);
-    if (now !== before && now % 2 === 1) { sfx.step(); burst(V3(player.pos.x, 0.08, player.pos.z), 0x6a6474, 4, 0.7, 0.5, 3, 0.35); }
+    if (now !== before && (COLE6 ? now % 3 === 0 : now % 2 === 1)) { sfx.step(); burst(V3(player.pos.x, 0.08, player.pos.z), 0x6a6474, 4, 0.7, 0.5, 3, 0.35); }
   } else { if (wasMoving) player.stopT = 0.18; player.walk = 0; }
   // pickups
   if (rosary.core.visible && rosary.pos.distanceTo(player.pos) < 1.1) {
@@ -837,7 +875,7 @@ function updateExplore(dt) {
   }
   curInteract = nearestInteract();
   const lab = curInteract ? curInteract.label : '';
-  if ($('btnAct').dataset.l !== lab) { $('btnAct').dataset.l = lab; $('btnAct').style.display = lab ? 'flex' : 'none'; $('btnAct').textContent = lab; }
+  if ($('btnAct').dataset.l !== lab) { $('btnAct').dataset.l = lab; $('btnAct').style.display = lab ? 'flex' : 'none'; const ai = { ENTER: 'door', TALK: 'lantern', OPEN: 'key', FIGHT: 'skull', SNUFF: 'candle', LOOK: 'compass' }[lab]; $('btnAct').innerHTML = (ai ? `<img src="assets/icons/${ai}.png">` : '') + lab; }
   $('btnBurn').style.display = (!G.hedgeBurned && W.props.hedge.pos.distanceTo(player.pos) < 3.2) ? 'flex' : 'none';
   G.will = Math.min(G.maxWill, G.will + dt * 10);
 }
@@ -883,17 +921,25 @@ function updateRegion() {
 }
 function updatePlayerSprite(dt) {
   const m = player.mesh, ph = player.walk;
-  const bob = player.moving ? Math.abs(Math.sin(ph * Math.PI)) * 0.05 : 0;
+  const bob = player.moving ? Math.abs(Math.sin(ph * Math.PI / (COLE6 ? 3 : 1))) * (COLE6 ? 0.03 : 0.05) : 0;
   m.position.set(player.pos.x, 0.06 + bob, player.pos.z);
-  m.rotation.set(-expTilt, 0, player.moving ? Math.sin(ph * Math.PI / 2) * 0.03 : 0);
+  m.rotation.set(-expTilt, 0, player.moving ? Math.sin(ph * Math.PI / (COLE6 ? 3 : 2)) * (COLE6 ? 0.015 : 0.03) : 0);
   let sx = 1, sy = 1;
-  if (!player.moving) { const br = Math.sin(G.t * 2.4) * 0.012; sy += br; sx -= br * 0.5; } // breathing
+  if (!player.moving && !COLE6) { const br = Math.sin(G.t * 2.4) * 0.012; sy += br; sx -= br * 0.5; } // breathing (the v2 sheet draws its own)
   if (player.turnT > 0) { player.turnT -= dt; sx *= 0.72 + 0.28 * (1 - Math.max(0, player.turnT) / 0.12); } // quick turn squash
   if (player.stopT > 0) { player.stopT -= dt; const k = Math.max(0, player.stopT) / 0.18; sy *= 1 - 0.05 * k; sx *= 1 + 0.04 * k; } // settle on stop
   m.scale.set(sx, sy, 1);
-  const seq = [0, 1, 0, 2], f = player.moving ? seq[Math.floor(ph) % 4] : 0;
-  const base = player.facing === 'down' ? 0 : player.facing === 'up' ? 3 : 6;
-  setFrame(m, base + f, player.facing === 'left');
+  if (COLE6) {
+    const base = player.facing === 'down' ? 0 : player.facing === 'up' ? 6 : 12;
+    let fr = player.moving ? base + Math.floor(ph) % 6 : base;
+    if (!player.moving && player.facing === 'down') fr = 18 + [0, 1, 2, 3, 2, 1][Math.floor(G.t * 3) % 6]; // idle breathing
+    if (player.poseT > 0) { player.poseT -= dt; fr = player.pose; }
+    setFrame(m, fr, player.facing === 'left' && fr >= 12 && fr < 18);
+  } else {
+    const seq = [0, 1, 0, 2], f = player.moving ? seq[Math.floor(ph) % 4] : 0;
+    const base = player.facing === 'down' ? 0 : player.facing === 'up' ? 3 : 6;
+    setFrame(m, base + f, player.facing === 'left');
+  }
   player.shadow.position.set(player.pos.x, 0.07, player.pos.z); player.shadow.visible = m.visible;
   player.shadow.scale.set(1.1 - bob, 1, 0.6 - bob * 0.5);
   for (const n of npcs) {
@@ -901,6 +947,7 @@ function updatePlayerSprite(dt) {
     const alt = n.frames.length > 1 && ((G.t + n.pos.x * 0.37) % 3.4) > 2.5 ? 1 : 0;
     setFrame(n.mesh, n.frames[alt], false);
     const br = Math.sin(G.t * 2 + n.pos.z) * 0.01; n.mesh.scale.set(1 - br * 0.5, 1 + br, 1);
+    if (n.mark) { n.mark.visible = n.mesh.visible && !!n.news && n.news(); n.mark.position.set(n.pos.x, 2.75 + Math.sin(G.t * 3) * 0.08, n.pos.z); }
   }
 }
 
@@ -1073,7 +1120,7 @@ function shoot(x, y) {
   else if (u.drop) { collectDrop(u.drop); }
   else if (u.anchor) { E.hits++; hitAnchor(u.anchor, 1, h.point); }
   else if (u.anchorBubble) { burst(h.point, 0xff4060, 8, 3, 1); sfx.ricochet(); floatText(h.point, 'WARDED', 'warn'); }
-  else { burst(h.point, 0xffd080, 6, 4, 1.5, 9, 0.35); burst(h.point, 0x55504a, 4, 2, 1, 9, 0.5); if (Math.random() < 0.4) sfx.ricochet(); E.combo = Math.max(0, E.combo - 1); }
+  else { fx('muzzle', h.point, 0.55, 0.16, true); burst(h.point, 0xffd080, 6, 4, 1.5, 9, 0.35); burst(h.point, 0x55504a, 4, 2, 1, 9, 0.5); if (Math.random() < 0.4) sfx.ricochet(); E.combo = Math.max(0, E.combo - 1); }
 }
 function manualReload() {
   if (!E || G.mode !== 'encounter' || E.ammo === maxAmmo() || E.reloadT > 0) return;
@@ -1128,7 +1175,7 @@ function castFlare(x, y) {
   hud.reticle.className = '';
 }
 function explode(pos) {
-  sfx.boom(); burst(pos, 0xffa030, 40, 7, 4, 6, 0.9); burst(pos, 0xffe080, 20, 4, 5, 4, 0.6); burst(pos, 0x40302a, 15, 2, 3, 2, 1.2);
+  sfx.boom(); fx('fire', pos.clone().setY(Math.max(0.6, pos.y)), 3.6, 0.55, true); burst(pos, 0xffa030, 40, 7, 4, 6, 0.9); burst(pos, 0xffe080, 20, 4, 5, 4, 0.6); burst(pos, 0x40302a, 15, 2, 3, 2, 1.2);
   fxLight.position.copy(pos).setY(pos.y + 1); fxLight.intensity = 120; E && (E.shake = Math.max(E.shake, 0.35));
   const rad = 3.4 * (1 + 0.4 * rk('wildfire'));
   if (rk('wildfire')) burst(pos, 0xff6020, 30 * rk('wildfire'), rad * 1.6, 2, 6, 0.7);
@@ -1188,7 +1235,7 @@ function spawnEnemy(type, a, b, opts = {}) {
   const e = { type, hp: hp0, maxHp: hp0, st, mesh: makeSprite(opts.kit || KIT[type]), tint: new THREE.Color(1, 1, 1), bound: 0, rise: 0, pos: V3(), state: 'walk', t: 0, anim: Math.random() * 3,
     dead: false, flash: 0, stun: 0, knock: null, cool: rand(0.3, 1.2), hideT: 0, wp: null, perch: null, opacity: 1, jumpY: 0 };
   e.mesh.userData.enemy = e;
-  if (type === 'drowned') { e.tint.setRGB(0.55, 0.82, 1.05); e.rise = 1.1; sfx.groan(); }
+  if (type === 'drowned') { if (DROWNED_MAP) e.fmap = DROWNED_MAP; else e.tint.setRGB(0.55, 0.82, 1.05); e.rise = 1.1; sfx.groan(); e.riseFx = true; }
   if (type === 'vampire') {
     const ps = stage().perches; const pi = a % ps.length;
     e.perchI = pi; e.perch = ps[pi]; e.pos.set(e.perch[0], e.perch[1], e.perch[2]);
@@ -1282,6 +1329,7 @@ function damageEnemy(e, kind, fy, point) {
   if (E) { E.combo++; if (head) E.heads++; }
   if (head) { sfx.head(); floatText(point, 'HEADSHOT', 'head'); } else sfx.hit();
   burst(point, e.type === 'zombie' ? 0x3a5a20 : e.type === 'wraith' ? 0x80ffe0 : 0x8a1020, head ? 16 : 9, 3, 2, 9, 0.6);
+  fx(kind === 'fire' ? 'fire' : e.type === 'wraith' ? 'mist' : e.type === 'drowned' ? 'brine' : 'blood', point, kind === 'fire' ? 1.8 : head ? 1.0 : 0.75, kind === 'fire' ? 0.45 : 0.3);
   if (e.type === 'boss') updateBossBar(e);
   if (e.hp <= 0) killEnemy(e, head);
   else if (e.type === 'vampire' && kind === 'bullet' && !knows('redletter') && Math.random() < 0.35 && e.state !== 'vanish') { e.state = 'vanish'; e.t = 0; }
@@ -1289,6 +1337,9 @@ function damageEnemy(e, kind, fy, point) {
 }
 function killEnemy(e, head) {
   e.dead = true; e.dieT = 0;
+  { const p = e.mesh.position.clone().setY(e.pos.y + (e.type === 'boss' ? 1.6 : 0.9)), big = e.type === 'boss' ? 2.6 : 1.5;
+    if (e.type === 'wraith') fx('mist', p, big * 1.2, 0.6); else if (e.type === 'drowned') fx('brine', p.setY(e.pos.y + 0.5), big, 0.5);
+    else { fx('ash', p.setY(e.pos.y + 0.5), big, 0.6); if (e.type === 'vampire' || e.type === 'boss') fx('mist', p.clone().setY(e.pos.y + 1.4), big * 1.3, 0.7); } }
   if (E) { E.kills++; E.lastKillT = G.t; }
   G.kills[e.type] = (G.kills[e.type] || 0) + 1;
   const tier = RPG.tierOf(G, e.type), before = RPG.TIERS[tier].kills === G.kills[e.type] && tier > 0;
@@ -1319,12 +1370,13 @@ function updateEnemy(e, dt) {
   if (e.bound > 0) { // chained by BIND
     e.bound -= dt; if (e.flash <= 0) m.material.color.setRGB(0.6, 1.5, 1.8);
     if (Math.random() < 0.35) burst(m.position.clone().setY(e.pos.y + rand(0.3, 1.8)), 0x6ff7ff, 1, 0.6, 0.3, 0, 0.4);
-    setFrame(m, 4, false); m.position.set(e.pos.x, e.pos.y + (e.jumpY || 0) + 0.04, e.pos.z); face();
+    setFrame(m, e.fmap ? e.fmap[4] : 4, false); m.position.set(e.pos.x, e.pos.y + (e.jumpY || 0) + 0.04, e.pos.z); face();
     if (e.type === 'boss' || e.type === 'vampire') m.visible = true;
     return;
   }
   if (e.rise > 0) { // climbing out of the river
-    e.rise -= dt; setFrame(m, 2, false); m.position.set(e.pos.x, -Math.max(0, e.rise) * 1.9, e.pos.z); face();
+    if (e.riseFx) { e.riseFx = false; fx('brine', V3(e.pos.x, 0.45, e.pos.z), 1.6, 0.6); }
+    e.rise -= dt; setFrame(m, e.fmap ? 0 : 2, false); m.position.set(e.pos.x, -Math.max(0, e.rise) * (e.fmap ? 0.35 : 1.9), e.pos.z); face();
     if (Math.random() < 0.3) burst(V3(e.pos.x, 0.1, e.pos.z), 0x5080a0, 2, 1.5, 2, 6, 0.5);
     return;
   }
@@ -1340,7 +1392,7 @@ function updateEnemy(e, dt) {
       if (e.type === 'zombie' && Math.random() < dt * 0.15) sfx.groan();
       if (e.type === 'drowned' && e.pos.distanceTo(me) > 5.5) {
         e.spitCD = (e.spitCD ?? rand(1.5, 3.5)) - dt;
-        if (e.spitCD <= 0) { e.spitCD = rand(4, 6.5); fireBolt(e, m.position.clone().add(V3(0, 1.5, 0)), { color: 0x40e0c0, speed: 7 }); }
+        if (e.spitCD <= 0) { e.spitCD = rand(4, 6.5); e.spitT = 0.45; fireBolt(e, m.position.clone().add(V3(0, 1.5, 0)), { color: 0x40e0c0, speed: 7 }); }
       }
       if (L < 0.5 || e.pos.distanceTo(me) < reachDist() + 0.7) { e.cool -= dt; if (e.cool <= 0) { e.state = 'windup'; e.t = 0; onWindup(e); } frame = 0; }
     } else if (e.state === 'windup') {
@@ -1365,6 +1417,8 @@ function updateEnemy(e, dt) {
   unstick(e, dt);
   if (e.type === 'vampire') frame = e.frame ?? 0;
   if (e.hurtT > 0 && e.type !== 'vampire') frame = 4;
+  if (e.spitT > 0) { e.spitT -= dt; frame = 5; }
+  if (e.fmap) frame = e.fmap[frame] ?? frame;
   if (e.state !== 'hide' && !m.material.depthTest) { m.material.depthTest = true; m.renderOrder = 0; }
   setFrame(m, frame, false);
   m.position.set(e.pos.x, e.pos.y + e.jumpY + 0.04, e.pos.z);
@@ -1447,7 +1501,7 @@ function updateVampire(e, dt) {
   else if (e.state === 'throw') { e.frame = 3; if (e.t > 0.35) { e.t = 0; e.state = e.throws >= (2 + (Math.random() * 2 | 0)) ? 'vanish' : 'idle'; } }
   else if (e.state === 'vanish') {
     e.opacity = Math.max(0, 1 - e.t / 0.4);
-    if (e.t < dt * 1.5) { sfx.mist(); burst(e.mesh.position.clone().setY(e.pos.y + 1), 0x502030, 14, 2, 2, -0.5, 0.9); }
+    if (e.t < dt * 1.5) { sfx.mist(); fx('mist', e.mesh.position.clone().setY(e.pos.y + 1), 1.8, 0.5); burst(e.mesh.position.clone().setY(e.pos.y + 1), 0x502030, 14, 2, 2, -0.5, 0.9); }
     if (e.t > 1.6) {
       const ps = stage().perches; let ni = (e.perchI + 1 + ((Math.random() * (ps.length - 1)) | 0)) % ps.length;
       e.perchI = ni; e.perch = ps[ni]; e.pos.set(e.perch[0], e.perch[1], e.perch[2]); e.state = 'appear'; e.t = 0; e.throws = 0;
@@ -1509,10 +1563,10 @@ function updateBolts(dt) {
       if (E.shieldOn) {
         if (G.t - E.shieldT < parryWindow(b.lance, b.owner)) { // parry!
           b.reflected = true; b.vel.multiplyScalar(-2.2); b.s.material.color.setHex(0x60e8ff); E.parries++;
-          sfx.parry(); shieldFlash(true); banner('PARRY!', '', 0.7, 'cyan'); G.will = Math.min(G.maxWill, G.will + 10);
+          sfx.parry(); shieldFlash(true); fx('shield', b.pos, 1.5, 0.35, true); banner('PARRY!', '', 0.7, 'cyan'); G.will = Math.min(G.maxWill, G.will + 10);
           if (rk('bloodprice')) { G.hearts = Math.min(G.maxHearts, G.hearts + 1); drawHearts(); }
         } else if (rk('mirror') && !b.lance) { sfx.block(); shieldFlash(); G.will = Math.max(0, G.will - 8); b.reflected = true; b.mirror = true; b.vel.multiplyScalar(-1.6); b.s.material.color.setHex(0x90c0ff); }
-        else { sfx.block(); shieldFlash(); G.will = Math.max(0, G.will - (b.lance ? 30 : 8)); destroyBolt(b, true); }
+        else { sfx.block(); shieldFlash(); fx('shield', b.pos, 1.1, 0.3, true); G.will = Math.max(0, G.will - (b.lance ? 30 : 8)); destroyBolt(b, true); }
       } else if (E.ducked && !b.lance) {
         burst(b.pos, 0xff6070, 10, 3, 2, 6, 0.5); sfx.ricochet(); destroyBolt(b, false);
       } else { hurtPlayer(b.dmg); destroyBolt(b, true); }
@@ -1564,7 +1618,7 @@ const BOSSES = {
 function spawnBoss() {
   const cfg = BOSSES[E.def.bossKey || 'sanguine'];
   const e = spawnEnemy('boss', 0, 0, { kit: KIT[cfg.kit], hp: cfg.hp });
-  e.cfg = cfg; if (cfg.kit === 'count') { G.seen.count = true; e.tint.setRGB(0.85, 0.72, 1.15); }
+  e.cfg = cfg; if (cfg.kit === 'count') { G.seen.count = true; if (!loaded.count) e.tint.setRGB(0.85, 0.72, 1.15); else e.tint.setRGB(1.35, 1.3, 1.45); }
   const ps = stage().perches; e.perchI = 0; e.perch = ps[0]; e.pos.set(...ps[0]);
   e.state = 'appear'; e.opacity = 0; e.t = 0; e.phase = 1; e.pattern = 0;
   E.boss = e;
@@ -1590,7 +1644,7 @@ function updateBoss(e, dt) {
     case 'volley': frame = 2;
       if (cfg.bats) { // a fan of bats
         if (e.t > 0.9 && !e.fired) {
-          e.fired = true; frame = 3; sfx.shriek();
+          e.fired = true; frame = 3; sfx.shriek(); fx('bats', m.position.clone().add(V3(0, 2.6, 0.3)), 2.4, 0.6);
           const n = e.phase === 2 ? 7 : 5, sp = knows('invitation') ? 6.5 : 9.5;
           for (let i = 0; i < n; i++) fireBolt(e, m.position.clone().add(V3(0, 2.4, 0)), { color: 0xa050ff, small: true, quiet: i > 0, speed: sp, spread: (i - (n - 1) / 2) * 0.55 });
         }
@@ -1613,7 +1667,7 @@ function updateBoss(e, dt) {
     case 'stagger': frame = 4; e.stagger -= dt; if (e.stagger <= 0) { e.state = 'vanish'; e.t = 0; } break;
     case 'vanish':
       e.opacity = Math.max(0, 1 - e.t / 0.5);
-      if (e.t < dt * 1.5) { sfx.mist(); burst(m.position.clone().setY(e.pos.y + 1.5), 0x601020, 30, 3, 2, -0.5, 1); }
+      if (e.t < dt * 1.5) { sfx.mist(); fx('mist', m.position.clone().setY(e.pos.y + 1.5), 3, 0.6); burst(m.position.clone().setY(e.pos.y + 1.5), 0x601020, 30, 3, 2, -0.5, 1); }
       if (e.t > 1.2) {
         const ps = stage().perches; let ni; do { ni = (Math.random() * ps.length) | 0; } while (ni === e.perchI);
         e.perchI = ni; e.perch = ps[ni]; e.pos.set(...ps[ni]); e.state = 'appear'; e.t = 0;
@@ -1835,8 +1889,8 @@ function doorTo(pos, face) {
 const rosary = (() => {
   const p = V3(44, 0, -209.5);
   const s = new THREE.Sprite(glowMat(0xffd04a, 0.9)); s.scale.set(1, 1, 1); s.position.copy(p).setY(0.6); scene.add(s);
-  const core = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.04, 6, 12), new THREE.MeshLambertMaterial({ color: 0x000000, emissive: 0xffd070 }));
-  core.position.copy(p).setY(0.6); scene.add(core); s.visible = core.visible = false;
+  const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconTex('rosary'), transparent: true, alphaTest: 0.2 })); core.scale.set(0.7, 0.7, 1);
+  core.position.copy(p).setY(0.7); scene.add(core); s.visible = core.visible = false;
   return { pos: p, s, core };
 })();
 function openVault() {
@@ -1934,7 +1988,7 @@ tapBtn($('btnAgain'), () => location.reload());
 // ---------------------------------------------------------------- ring menu
 function ringItems() {
   const items = [{ id: 'grimoire', icon: 'page', label: 'GRIMOIRE' }];
-  if (G.mode === 'explore') items.push({ id: 'map', icon: 'pin', label: 'MAP' });
+  if (G.mode === 'explore') items.push({ id: 'map', icon: 'compass', label: 'MAP' });
   if (G.mode === 'encounter' && E) items.push(SEALS[E.key] ? { id: 'restart', icon: 'reload', label: 'RESTART FIGHT' } : { id: 'retreat', icon: 'close', label: 'RETREAT' });
   items.push({ id: 'sound', icon: isMuted() ? 'sound-on' : 'sound-off', label: isMuted() ? 'SOUND ON' : 'SOUND OFF' }, { id: 'help', icon: 'banner', label: 'CONTROLS' });
   return items;
@@ -1991,7 +2045,7 @@ function retreat() {
   if (!E) return;
   const k = E.key; clearCombat(); resetAnchor(k); music(false);
   const back = G.trail.length ? G.trail[0] : player.pos.clone();
-  player.pos.copy(back); player.mesh.visible = true;
+  player.pos.copy(back); player.mesh.visible = true; if (COLE6) { player.pose = 22; player.poseT = 0.9; }
   document.body.classList.remove('enc'); document.body.classList.add('exp'); setFov(false);
   E = null; G.mode = 'transition';
   const p = V3(), q = new THREE.Quaternion(); exploreCamTarget(p, q);
@@ -2035,7 +2089,7 @@ function step(dt) {
   updatePlayerSprite(dt);
   for (const e of enemies) if (e.shadow) { e.shadow.position.set(e.pos.x, e.pos.y + 0.06, e.pos.z); e.shadow.visible = e.mesh.visible && !e.dead && (e.rise || 0) <= 0.3; e.shadow.material.opacity = 0.5 * (e.mesh.material.opacity ?? 1); }
   updateBuildingFade(dt);
-  updateParticles(dt); updateFloats(dt);
+  updateParticles(dt); updateFloats(dt); updateFx(dt);
   const focus = G.mode === 'encounter' || (E && G.mode !== 'explore') ? camera.position.clone().add(camera.getWorldDirection(V3()).multiplyScalar(6)) : player.pos;
   updateLightPool(focus);
   const inFight = !!E && (G.mode === 'encounter' || G.mode === 'transition' || G.mode === 'dead');

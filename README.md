@@ -58,11 +58,15 @@ Keyboard for desktop testing: WASD walk, F talk. In fights: click to shoot, Spac
 Shift shield, Q flare, E gale, A/D switch cover, R reload.
 
 ## Art
-- `assets/sprites/`: hand-made sprite sheets (Cole, zombie, vampire, ghoul, wraith, Mother Sanguine, townsfolk), each with a `-glow` sheet for glowing eyes and runes, plus `sprites.json` (frame sizes). Still drawn in code: the Drowned (a tinted zombie), Count Vesper (a scaled-up vampire), Sister Agnes and Grub.
-- `assets/icons/`: 30 HUD icons (hearts, bullets, spells, shield, recall, lore page, card, candle, key, cover, reload, XP, level, will, path badges, skull, pin, sound, close, tonic, anchor, wisp, hammer, banner).
+- `assets/sprites/`: hand-made sprite sheets, each with a `-glow` sheet for glowing eyes, runes and lanterns, plus `sprites.json` (frame sizes):
+  Cole (24 frames: 6-frame walks front/back/side, idle breathing, hurt, cast), zombie, vampire, ghoul, wraith, the Drowned,
+  Mother Sanguine, Count Vesper, `towns` (Marrow, Teodor), `folk` (Maggie, Finn), `chapel` (Sister Agnes, Grub).
 - `assets/hud/`: Cole's first-person hands (gun idle, recoil, rune hand, shield, casting).
-- `assets/tiles/`: 32×32 wall and ground textures (brick, stone, lit/dark/boarded windows, shop front, asphalt, sidewalk).
-- Cole moves smoothly: speed eases in and out, steps are paced by distance, with bob, sway, idle breathing, a squash when he turns, footstep dust and a blob shadow.
+- `assets/fx/`: effect sprites (muzzle spark, shield ripple, fire burst, mist, ash, blood, brine, bats), 8 rows x 4 frames.
+- `assets/tiles/`: wall and ground textures (brick, plaster, shop fronts, asphalt, sidewalk, cobbles, pier planks, slate, corrugated iron, river water).
+- `assets/props/`: drawn faces for dumpsters, crates, fish crates, barrels, the newsstand, the police car and the hearse.
+- `assets/icons/`: 42 HUD icons (icon sheets 1 to 3).
+- Anything missing falls back to the code-painted version, so the game still runs.
 - The art plan with ChatGPT prompts for the next sheets lives in the "Burnt Out in Old Town — Art Plan" doc.
 
 ## Icons

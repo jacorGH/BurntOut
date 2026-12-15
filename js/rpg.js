@@ -9,6 +9,7 @@ export const PATHS = {
   ward: { name: 'WARDEN', icon: 'warden', color: '#6ff7ff' },
   magic: { name: 'EVOKER', icon: 'evoker', color: '#ff8a3c' },
 };
+const BICON = { drowned: 'brine', count: 'bat', anchor: 'anchor', boss: 'skull', wraith: 'wisp' };
 const pathIco = (p) => `<img class="pi" src="assets/icons/${p.icon}.png">`;
 
 export const BOONS = {
@@ -177,7 +178,7 @@ function renderGrimoire() {
       if (!G.seen[k]) { h += `<div class="beast unknown"><div class="bName">??? </div><div class="bLore">Not yet encountered.</div></div>`; continue; }
       const t = tierOf(G, k), kills = G.kills[k] || 0, nxt = TIERS[t + 1];
       const tierTxt = (k === 'anchor' || k === 'boss' || k === 'count') ? '' : `<span class="tier t${t}">${TIERS[t].name}</span> ${kills} slain${nxt ? ` · ${nxt.kills - kills} more to ${nxt.name}` : ''}`;
-      h += `<div class="beast"><div class="bName">${b.name} ${tierTxt}</div><div class="bLore">${b.lore}</div>
+      h += `<div class="beast"><div class="bName">${BICON[k] ? `<img class="bIco" src="assets/icons/${BICON[k]}.png">` : ''}${b.name} ${tierTxt}</div><div class="bLore">${b.lore}</div>
         ${b.tips.slice(0, (k === 'anchor' || k === 'boss' || k === 'count') ? 2 : 1 + Math.min(1, t)).map(x => `<div class="bTip">▸ ${x}</div>`).join('')}</div>`;
     }
   } else {
