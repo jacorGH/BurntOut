@@ -318,3 +318,37 @@ body:not(.enc) .btn.bind { display: none !important; }
 .trophy.sm { width: 44px; height: 44px; margin-bottom: 2px; }
 .bIco { width: 26px; height: 26px; vertical-align: middle; margin-right: 6px; image-rendering: pixelated; }
 #btnAct img { width: 22px; height: 22px; margin-right: 6px; image-rendering: pixelated; }
+
+/* ---- hand-drawn UI frames (assets/ui) ---- */
+#logoImg { width: min(78vw, 560px); image-rendering: pixelated; filter: drop-shadow(0 0 24px rgba(255, 110, 40, 0.55)); }
+@media (max-height: 430px) { #logoImg { width: min(60vw, 420px); } }
+#dialog { border: 30px solid transparent; border-image: url(assets/ui/dialog.png) 12 / 30px stretch; border-radius: 0; box-shadow: none;
+  background: rgba(22, 12, 14, 0.94); background-clip: padding-box; padding: 0 4px 8px; image-rendering: pixelated; min-height: 0; }
+#dialog.show { display: flex; align-items: center; gap: 12px; }
+#dlgFace { flex: 0 0 auto; height: 76px; width: auto; image-rendering: pixelated; margin: -18px 0 -14px -14px; display: none; filter: drop-shadow(0 2px 0 #000); }
+#dlgFace.on { display: block; }
+#dlgText { flex: 1; color: #f4e6cc; text-shadow: 0 2px 0 #000; }
+#dialog .more { right: 2px; bottom: -6px; color: #ffd04a; }
+.card { border: 24px solid transparent; border-image: url(assets/ui/card.png) 16 12 16 12 / 32px 24px stretch; border-radius: 0; image-rendering: pixelated;
+  background-clip: padding-box; padding: 2px 4px; box-shadow: 0 0 18px color-mix(in srgb, var(--pc) 45%, transparent); }
+.panel.grim { border: 34px solid transparent; border-image: url(assets/ui/grim.png) 14 fill / 34px stretch; background: none; box-shadow: none; border-radius: 0;
+  image-rendering: pixelated; padding: 0 6px 4px; color: #2c1a10; }
+.panel.grim .tab { background: #4a1c20; border-color: #2a0e10; color: #f4e2c0; }
+.panel.grim .tab.on { background: #7a2a24; border-color: #c89a3a; color: #fff; }
+.panel.grim .gHead { color: #6a1a14; } .panel.grim .gHead span, .panel.grim .gLv small { color: #6a5040; }
+.panel.grim .gLv { color: #8a5a10; } .panel.grim .stats b { color: #1a5a6a; }
+.panel.grim .gPath { border-bottom-color: #a08060; filter: brightness(0.6) saturate(1.4); }
+.panel.grim .gBoon b, .panel.grim .bName, .panel.grim .pTitle { color: #3a1a10; }
+.panel.grim .gNone, .panel.grim .gIntro { color: #6a5040; }
+.panel.grim .beast { background: rgba(90, 50, 20, 0.12); border-left-color: #8a1a20; }
+.panel.grim .beast.unknown { color: #8a7a60; border-left-color: #a08a6a; }
+.panel.grim .bLore { color: #3a2414; } .panel.grim .bTip { color: #7a4a08; }
+.panel.grim .pageRow { background: rgba(90, 60, 20, 0.12); border-color: #8a6a2c; color: #2c1a10; }
+.panel.grim .pageRow span { color: #8a5a10; }
+.panel.grim .pageRow.missing { border-color: #a08a6a; color: #8a7a60; }
+.panel.grim .pageView p { color: #3a2414; } .panel.grim .pEffect { color: #1a5a6a; }
+.panel.grim .cta.ghost { color: #3a1a10; border-color: #6a3a20; }
+#bossBar { display: none; } #bossBar.show { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; }
+#bossFace { grid-row: 1 / 3; height: 48px; image-rendering: pixelated; filter: drop-shadow(0 2px 0 #000); display: none; }
+#bossFace.on { display: block; }
+#bossBar #bossName { grid-column: 2; } #bossBar .track { grid-column: 2; }

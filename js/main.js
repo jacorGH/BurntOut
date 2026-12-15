@@ -34,7 +34,9 @@ const fillLight = new THREE.PointLight(0xc8c0ff, 0, 34, 1.0); scene.add(fillLigh
 const TILE_NAMES = ['brick', 'stone', 'brick-lit', 'brick-dark', 'brick-boarded', 'shop', 'asphalt', 'sidewalk', 'brick-lit-glow', 'shop-glow'];
 // optional extras: each is used where present, and code-painted otherwise
 const TILE_EXTRA = ['plaster-lit', 'plaster-dark', 'plaster-lit-glow', 'cobble', 'planks', 'slate', 'grime', 'iron', 'water'];
-const PROP_NAMES = ['dumpster-front', 'dumpster-side', 'crate', 'fishcrates', 'barrel', 'newsstand', 'police', 'hearse'];
+const PROP_NAMES = ['dumpster-front', 'dumpster-side', 'crate', 'fishcrates', 'barrel', 'newsstand', 'police', 'hearse',
+  'ropepost', 'net', 'bollard', 'lanternpost', 'lanternpost-glow', 'pots', 'boat', 'bargeside', 'bargeside-glow', 'ferrysign'];
+const WORLD_ART = ['church', 'church-glow', 'ward', 'sky'];
 const tileImgs = {}, extraImgs = {};
 const loadInto = (dict, key, src) => new Promise((ok) => {
   const i = new Image();
@@ -42,8 +44,17 @@ const loadInto = (dict, key, src) => new Promise((ok) => {
   i.onerror = () => ok(); i.src = src;
 });
 await Promise.all([...TILE_NAMES.map((n) => loadInto(tileImgs, n, `assets/tiles/${n}.png`)),
-  ...TILE_EXTRA.map((n) => loadInto(extraImgs, n, `assets/tiles/${n}.png`)), ...PROP_NAMES.map((n) => loadInto(extraImgs, 'prop:' + n, `assets/props/${n}.png`))]);
+  ...TILE_EXTRA.map((n) => loadInto(extraImgs, n, `assets/tiles/${n}.png`)), ...PROP_NAMES.map((n) => loadInto(extraImgs, 'prop:' + n, `assets/props/${n}.png`)), ...WORLD_ART.map((n) => loadInto(extraImgs, 'world:' + n, `assets/world/${n}.png`))]);
 const W = buildWorld(scene, Object.keys(tileImgs).length === TILE_NAMES.length ? Object.assign(tileImgs, extraImgs) : null, extraImgs);
+// night sky: a band of hand-drawn sky around the camera, beyond the fog
+let sky = null;
+if (extraImgs['world:sky']) {
+  const t = new THREE.CanvasTexture(extraImgs['world:sky']); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.x = 4;
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  const R = 200, Hh = 2 * Math.PI * R / 4 * 192 / 512;
+  sky = new THREE.Mesh(new THREE.CylinderGeometry(R, R, Hh, 48, 1, true), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, depthWrite: false, color: 0xb8b0c8 }));
+  sky.userData.h = Hh; sky.renderOrder = -10; scene.add(sky);
+}
 
 // ---------------------------------------------------------------- sprites
 function texFrom(c) {
@@ -169,6 +180,7 @@ function burst(pos, color, n, speed = 4, up = 2, grav = 9, life = 0.7) {
   }
 }
 function updateParticles(dt) {
+  const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
   for (let i = 0; i < PN; i++) {
     const p = parts[i]; if (p.life <= 0) continue;
     p.life -= dt;
@@ -176,6 +188,9 @@ function updateParticles(dt) {
     p.v.y -= p.g * dt;
     pPos[i * 3] += p.v.x * dt; pPos[i * 3 + 1] += p.v.y * dt; pPos[i * 3 + 2] += p.v.z * dt;
     if (pPos[i * 3 + 1] < 0.03) { pPos[i * 3 + 1] = 0.03; p.v.y *= -0.3; p.v.x *= 0.6; p.v.z *= 0.6; }
+    // particles right in front of the lens would draw as giant squares: drop them
+    const dx = pPos[i * 3] - cx, dy = pPos[i * 3 + 1] - cy, dz = pPos[i * 3 + 2] - cz;
+    if (dx * dx + dy * dy + dz * dz < 2.6) { p.life = 0; pPos[i * 3 + 1] = -999; }
   }
   pGeo.attributes.position.needsUpdate = true; pGeo.attributes.color.needsUpdate = true;
 }
@@ -292,7 +307,9 @@ function sigilTex(col) {
   for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; g.fillStyle = col; g.fillRect(32 + Math.cos(a) * 25 - 1, 32 + Math.sin(a) * 25 - 1, 3, 3); }
   return texFrom(c);
 }
-const SIG_RED = sigilTex('#ff3050'), SIG_BLUE = sigilTex('#50d8ff');
+// hand-drawn sigils where present (red: blood zones, gold: cleared, cyan: hauntings, violet: the Count's pier)
+async function sigilArt(name, fallback) { try { const t = await new THREE.TextureLoader().loadAsync(`assets/world/${name}.png`); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; } catch (e) { return fallback; } }
+const [SIG_RED, SIG_BLUE, SIG_CYAN, SIG_VIOLET] = await Promise.all([sigilArt('sigil-red', sigilTex('#ff3050')), sigilArt('sigil-gold', sigilTex('#50d8ff')), sigilArt('sigil-cyan', sigilTex('#7fffe0')), sigilArt('sigil-violet', sigilTex('#ff3050'))]);
 const ZONES = {
   A: { rect: [-22, -17, -9, 9], c: [-19.5, 0], name: 'ROOK STREET' },
   B: { rect: [17, 22, -9, 9], c: [19.5, 0], name: 'NIGHT MARKET' },
@@ -301,14 +318,14 @@ const ZONES = {
 };
 for (const k in ZONES) {
   const z = ZONES[k];
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), new THREE.MeshBasicMaterial({ map: SIG_RED, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), new THREE.MeshBasicMaterial({ map: k === 'D' ? SIG_VIOLET : SIG_RED, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   m.rotation.x = -Math.PI / 2; m.position.set(z.c[0], 0.12, z.c[1]); scene.add(m); z.sig = m;
   const pillar = new THREE.Sprite(glowMat(0xff2040, 0.35)); pillar.scale.set(6, 9, 1); pillar.position.set(z.c[0], 3, z.c[1]); scene.add(pillar); z.pillar = pillar;
   if (k === 'C' || k === 'D') { m.visible = false; pillar.visible = false; }
 }
 
 // hauntings: optional fights you can walk away from
-const SIG_TEAL = sigilTex('#7fffe0');
+const SIG_TEAL = SIG_CYAN;
 const HAUNTS = [{ key: 'H1', pos: V3(-38.5, 0, 38.6) }, { key: 'H2', pos: V3(48.5, 0, -48.6) }, { key: 'H3', pos: V3(-49.6, 0, -129) }].map(h => {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), new THREE.MeshBasicMaterial({ map: SIG_TEAL, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   m.rotation.x = -Math.PI / 2; m.position.copy(h.pos).setY(0.12); scene.add(m);
@@ -808,7 +825,13 @@ function burnHedge() {
 
 let dlg = null, dlgAfter = null;
 function startDialog(lines) { G.mode = 'dialog'; dlg = { lines, i: 0, ch: 0 }; $('dialog').classList.add('show'); showLine(); }
-function showLine() { dlg.ch = 0; $('dlgText').textContent = ''; }
+// dialog portraits: picked from the speaker's name at the start of the line; plain lines are Cole thinking
+const FACES = { MARROW: 'marrow', TEODOR: 'teodor', 'SISTER AGNES': 'agnes', MAGGIE: 'maggie', FINN: 'finn', GRUB: 'grub', COLE: 'cole' };
+function showLine() {
+  dlg.ch = 0; $('dlgText').textContent = '';
+  const m = /^([A-Z][A-Z .']+):/.exec(dlg.lines[dlg.i] || ''), face = m ? FACES[m[1]] : 'cole';
+  const f = $('dlgFace'); if (face) { f.src = `assets/portraits/${face}.png`; f.classList.add('on'); } else f.classList.remove('on');
+}
 function advanceDialog() {
   if (!dlg) return;
   const line = dlg.lines[dlg.i];
@@ -1596,7 +1619,7 @@ function hitAnchor(a, dmg, p) {
   if (a.warded) return;
   a.hp -= dmg; a.mesh.material.color.setScalar(4); setTimeout(() => a.mesh.material.color.setScalar(1), 90);
   burst(p, 0xff2040, 14, 4, 2); sfx.hit(); E && E.combo++;
-  $('bossName').textContent = 'BLOOD ANCHOR'; $('bossBar').classList.add('show'); $('bossFill').style.width = (a.hp / a.maxHp * 100) + '%';
+  $('bossName').textContent = 'BLOOD ANCHOR'; $('bossFace').classList.remove('on'); $('bossBar').classList.add('show'); $('bossFill').style.width = (a.hp / a.maxHp * 100) + '%';
   if (a.hp <= 0) {
     a.dead = true; sfx.anchor(); addScore(1000, a.pos.clone().setY(3), 'ANCHOR'); G.kills.anchor = (G.kills.anchor || 0) + 1; gainXp(RPG.XP_FOR.anchor);
     burst(a.pos.clone().setY(2), 0xff2040, 60, 8, 5, 5, 1.2); burst(a.pos.clone().setY(2), 0xffffff, 20, 5, 4, 3, 0.8);
@@ -1622,7 +1645,7 @@ function spawnBoss() {
   const ps = stage().perches; e.perchI = 0; e.perch = ps[0]; e.pos.set(...ps[0]);
   e.state = 'appear'; e.opacity = 0; e.t = 0; e.phase = 1; e.pattern = 0;
   E.boss = e;
-  $('bossName').textContent = cfg.name; $('bossBar').classList.add('show'); updateBossBar(e);
+  $('bossName').textContent = cfg.name; $('bossFace').src = `assets/portraits/${cfg.kit === 'count' ? 'count' : 'sanguine'}.png`; $('bossFace').classList.add('on'); $('bossBar').classList.add('show'); updateBossBar(e);
   banner(cfg.name, cfg.sub, 2.5, 'red');
 }
 function updateBossBar(e) { $('bossFill').style.width = Math.max(0, e.hp / e.maxHp * 100) + '%'; }
@@ -2095,6 +2118,7 @@ function step(dt) {
   const inFight = !!E && (G.mode === 'encounter' || G.mode === 'transition' || G.mode === 'dead');
   fillLight.intensity = lerp(fillLight.intensity, inFight ? 26 : 0, Math.min(1, dt * 4)); fillLight.position.copy(camera.position).add(V3(0, 0.6, 0));
   updateWorldAnim(W, G.t, dt, camera.position);
+  if (sky) sky.position.set(camera.position.x, sky.userData.h / 2 - 22, camera.position.z);
   flashLight.intensity = Math.max(0, flashLight.intensity - dt * 250);
   fxLight.intensity = Math.max(0, fxLight.intensity - dt * 200);
   for (const k in ZONES) { ZONES[k].sig.rotation.z += dt * 0.4; ZONES[k].pillar.material.opacity = G.cleared[k] ? 0.12 : 0.3 + Math.sin(G.t * 3) * 0.08; }

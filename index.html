@@ -51,7 +51,7 @@
 </div>
 <canvas id="minimap" width="120" height="120"></canvas>
 <div id="objective"></div>
-<div id="bossBar"><div id="bossName"></div><div class="track"><div id="bossFill"></div></div></div>
+<div id="bossBar"><img id="bossFace" alt=""><div id="bossName"></div><div class="track"><div id="bossFill"></div></div></div>
 <div id="hint"></div>
 <div id="area"></div>
 <div id="bannerWrap"><div id="banner"></div><div id="bannerSub"></div></div>
@@ -73,12 +73,12 @@
 <button id="btnR" class="btn side right">▶</button>
 
 <!-- dialog -->
-<div id="dialog"><div id="dlgText"></div><div class="more">▼</div></div>
+<div id="dialog"><img id="dlgFace" alt=""><div id="dlgText"></div><div class="more">▼</div></div>
 
 <!-- screens -->
 <div id="title">
-  <div class="logo">BURNT OUT</div>
-  <div class="logoSub">in Old Town</div>
+  <img id="logoImg" src="assets/ui/logo.png" alt="BURNT OUT in Old Town" onerror="this.remove();document.getElementById('logoTxt').style.display='block'">
+  <div id="logoTxt" style="display:none"><div class="logo">BURNT OUT</div><div class="logoSub">in Old Town</div></div>
   <div class="tag">One tired wizard. One long night. Guns, wards, and things that bite.</div>
   <div class="press">TAP TO BEGIN</div>
   <div class="small">Best in landscape · sound on</div>

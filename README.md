@@ -66,6 +66,10 @@ Shift shield, Q flare, E gale, A/D switch cover, R reload.
 - `assets/tiles/`: wall and ground textures (brick, plaster, shop fronts, asphalt, sidewalk, cobbles, pier planks, slate, corrugated iron, river water).
 - `assets/props/`: drawn faces for dumpsters, crates, fish crates, barrels, the newsstand, the police car and the hearse.
 - `assets/icons/`: 42 HUD icons (icon sheets 1 to 3).
+- `assets/portraits/`: dialog portraits (Cole, Marrow, Teodor, Agnes, Mother Sanguine, Count Vesper; Maggie, Finn and Grub cropped from their sprites).
+- `assets/ui/`: title logo, dialog frame, boon card frame, Grimoire book (`grim.png` is the book with the spine painted out).
+- `assets/world/`: St. Varna church front (+ glow), blood-ward pattern, four sigils (red zones, gold cleared, cyan hauntings, violet pier), night sky.
+- Wharf props in `assets/props/`: rope post, net, bollard, lantern post, lobster pots, boat, barge side, FERRY CLOSED sign.
 - Anything missing falls back to the code-painted version, so the game still runs.
 - The art plan with ChatGPT prompts for the next sheets lives in the "Burnt Out in Old Town — Art Plan" doc.
 

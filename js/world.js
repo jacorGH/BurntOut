@@ -278,6 +278,16 @@ export function buildWorld(scene, tiles, extra) {
     scene.add(m);
   }
 
+  // flat hand-drawn cut-outs standing in the world (wharf props); h = height in metres
+  function cutout(name, x, z, h, rotY = 0, solid = 0) {
+    const img = EX['prop:' + name]; if (!img) return null;
+    const w = h * img.width / img.height, glow = EX['prop:' + name + '-glow'];
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: tex(img), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide,
+      emissive: glow ? 0xffffff : 0x000000, emissiveMap: glow ? tex(glow) : null }));
+    m.position.set(x, h / 2, z); m.rotation.y = rotY; scene.add(m);
+    if (solid) { const hx = rotY ? solid : w / 2, hz = rotY ? w / 2 : solid; W.colliders.push({ x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz, h }); }
+    return m;
+  }
   // hand-drawn water where we have it, flat dark water where we don't
   function waterMat(rep, color) {
     const t = exTex('water', rep);
@@ -336,13 +346,21 @@ export function buildWorld(scene, tiles, extra) {
   {
     const [cf, ce] = churchFacade();
     const side = lamb({ color: 0x3d3b46 });
-    const front = lamb({ map: tex(cf), emissiveMap: tex(ce), emissive: 0xffffff });
+    const art = EX['world:church'];
+    const front = art ? side : lamb({ map: tex(cf), emissiveMap: tex(ce), emissive: 0xffffff });
+    if (art) { // hand-drawn front, spires rising above the box
+      const cw = 22, chh = cw * art.height / art.width;
+      const fm = new THREE.MeshLambertMaterial({ map: tex(art), transparent: true, alphaTest: 0.5, emissive: 0xffffff, emissiveMap: EX['world:church-glow'] ? tex(EX['world:church-glow']) : null });
+      if (!EX['world:church-glow']) fm.emissive.setHex(0x000000);
+      const fp = new THREE.Mesh(new THREE.PlaneGeometry(cw, chh), fm); fp.position.set(0, chh / 2 - 0.05, -71.9); scene.add(fp);
+    }
     const ch = new THREE.Mesh(new THREE.BoxGeometry(20, 15, 14), [side, side, side, side, front, side]);
     ch.position.set(0, 7.5, -79); scene.add(ch); W.solids.push(ch); W.colliders.push({ x0: -10, x1: 10, z0: -86, z1: -72, h: 15 });
     const st = new THREE.Mesh(new THREE.BoxGeometry(6, 14, 6), lamb({ color: 0x35333d })); st.position.set(0, 22, -80); scene.add(st);
     const sp = new THREE.Mesh(new THREE.ConeGeometry(4.4, 9, 4), lamb({ color: 0x24222a })); sp.position.set(0, 33.5, -80); sp.rotation.y = Math.PI / 4; scene.add(sp);
     const clock = new THREE.Mesh(new THREE.CircleGeometry(1.6, 12), lamb({ color: 0x000000, emissive: 0xd8c890 })); clock.position.set(0, 24, -76.95); scene.add(clock);
     const steps = new THREE.Mesh(new THREE.BoxGeometry(12, 0.6, 2.4), lamb({ color: 0x4a4852 })); steps.position.set(0, 0.3, -70.8); scene.add(steps); W.solids.push(steps);
+    if (art) steps.visible = false;
     W.church = ch;
   }
 
@@ -614,10 +632,10 @@ export function buildWorld(scene, tiles, extra) {
     const c = canvas(64, 64), g = c.getContext('2d'), r = rng(11);
     for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,${(r() * 60) | 0},${(r() * 80) | 0},${0.3 + r() * 0.7})`; g.fillRect((r() * 64) | 0, (r() * 64) | 0, 1 + ((r() * 3) | 0), 1); }
     for (let i = 0; i < 10; i++) { const x = (r() * 58) | 0, y = (r() * 58) | 0; g.strokeStyle = '#ff3a5a'; g.strokeRect(x, y, 5, 5); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 5, y + 5); g.stroke(); }
-    gateTex = c;
+    gateTex = EX['world:ward'] || c;
   }
   function wardGate(cx, cz, width, height, alongZ) {
-    const t = tex(gateTex); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(width / 4.5, height / 4);
+    const t = tex(gateTex); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(width / (EX['world:ward'] ? 2.2 : 4.5), height / (EX['world:ward'] ? 2.2 : 4));
     const m = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: t, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, color: 0xff6070 }));
     m.position.set(cx, height / 2, cz); if (alongZ) m.rotation.y = Math.PI / 2; scene.add(m);
     const veil = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ color: 0x500010, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
@@ -669,7 +687,14 @@ export function buildWorld(scene, tiles, extra) {
     for (let x = -120; x < 130; x += 16) lamp(x, -125.6, [0, -1]);
     for (const x of [-100, -60, -20, 30, 80]) { crates(x, -132.6, 1.2, 1.2, 1.0); barrel(x + 2, -132.8, false); }
     crates(-53, -129, 1.0, 1.6); // haunting cover
-    for (let i = 0; i < 6; i++) { const n = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.6), lamb({ color: 0x3a4a3a, side: THREE.DoubleSide, transparent: true, opacity: 0.8 })); n.position.set(-110 + i * 40, 1.6, -133.9); scene.add(n); }
+    for (let i = 0; i < 6; i++) {
+      if (cutout('net', -110 + i * 40, -133.7, 2.0, 0, 0.2)) continue;
+      const n = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.6), lamb({ color: 0x3a4a3a, side: THREE.DoubleSide, transparent: true, opacity: 0.8 })); n.position.set(-110 + i * 40, 1.6, -133.9); scene.add(n);
+    }
+    // quay furniture
+    for (const x of [-130, -90, -50, -30, 20, 50, 90, 125]) cutout('bollard', x, -124.7, 0.75, 0, 0.3);
+    cutout('ferrysign', 10.6, -129.6, 1.9, 0, 0.2); cutout('lanternpost', 5.6, -125.0, 3.0);
+    cutout('boat', -12, -133.2, 1.0, 0, 0.6); cutout('pots', 32, -133.4, 1.1, 0, 0.5); cutout('ropepost', -70, -124.9, 1.1, 0, 0.3);
     // Fish Market (x -40..-14, z -164..-134)
     slab(-40, -14, -164, -134, cobTex, 0.06);
     for (const [x, z, col] of [[-34, -142, 0x6a2a2a], [-34, -156, 0x2a4a6a], [-20, -148, 0x5a5a2a]]) {
@@ -700,10 +725,13 @@ export function buildWorld(scene, tiles, extra) {
     harbor.rotation.x = -Math.PI / 2; harbor.position.set(0, -0.05, -226); scene.add(harbor);
     W.colliders.push({ x0: -20, x1: 20, z0: -250, z1: -206.5, h: 0.5 });
     for (const x of [-13, 13]) for (let z = -172; z > -206; z -= 6) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 0.8, 6), iron); b.position.set(x, 0.4, z); scene.add(b); }
-    crates(-7, -178, 1.6, 1.0); crates(0, -179, 1.8, 1.0); crates(7, -178, 1.6, 1.0); barrel(-11, -190, true); barrel(11, -194, true);
+    crates(-7, -178, 1.6, 1.0); crates(0, -179, 1.8, 1.0); crates(7, -178, 1.6, 1.0);
+    cutout('pots', 10.5, -186, 1.1, Math.PI / 2, 0.5); cutout('boat', -11, -200, 1.0, Math.PI / 2, 0.6); cutout('ropepost', 12.5, -197, 1.1, Math.PI / 2, 0.3); cutout('ropepost', -12.5, -183, 1.1, Math.PI / 2, 0.3);
+    cutout('lanternpost', -13.4, -188, 3.0, Math.PI / 2); cutout('lanternpost', 13.4, -192, 3.0, -Math.PI / 2); barrel(-11, -190, true); barrel(11, -194, true);
     lamp(-13, -170, [0, 0]); lamp(13, -170, [0, 0]); lamp(-13, -204, [0, 0]); lamp(13, -204, [0, 0]);
     // the Count's black barge
     const hull = new THREE.Mesh(new THREE.BoxGeometry(34, 4, 9), lamb({ color: 0x120e14 })); hull.position.set(0, 1.2, -219); scene.add(hull);
+    if (EX['prop:bargeside']) for (let i = 0; i < 5; i++) { const b = cutout('bargeside', -13.6 + i * 6.8, -214.45, 3.85); if (b) b.position.y = 3.85 / 2 - 0.75; }
     const cabin = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 6), lamb({ color: 0x1c1420 })); cabin.position.set(4, 5, -219); scene.add(cabin);
     for (const x of [-6, 0, 8]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1), lamb({ color: 0x000000, emissive: 0xff2040 })); w.position.set(x + 1, 5.2, -215.95); scene.add(w); }
     for (const [x, h] of [[-8, 16], [10, 13]]) {
