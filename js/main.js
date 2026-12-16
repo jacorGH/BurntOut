@@ -986,6 +986,10 @@ function updatePlayerSprite(dt) {
   if (player.turnT > 0) { player.turnT -= dt; sx *= 0.72 + 0.28 * (1 - Math.max(0, player.turnT) / 0.12); } // quick turn squash
   if (player.stopT > 0) { player.stopT -= dt; const k = Math.max(0, player.stopT) / 0.18; sy *= 1 - 0.05 * k; sx *= 1 + 0.04 * k; } // settle on stop
   if (E && E.open && E.inCover) sy *= 0.84; // crouched behind cover
+  if (E && E.open && E.dodge) { // tuck and roll (squash low, tumble toward the roll)
+    const k = Math.sin(Math.min(1, E.dodge.t / DODGE_TIME) * Math.PI), side = Math.sign(E.dodge.dir.x * Math.cos(camYawS) - E.dodge.dir.z * Math.sin(camYawS)) || 1;
+    sy *= 1 - 0.35 * k; sx *= 1 + 0.15 * k; m.rotation.z = -side * k * 0.9; m.position.y -= 0.1 * k;
+  }
   m.scale.set(sx, sy, 1);
   if (COLE6) {
     const base = player.facing === 'down' ? 0 : player.facing === 'up' ? 6 : 12;
@@ -1802,6 +1806,12 @@ function updateBoss(e, dt) {
   const m = e.mesh; let frame = Math.floor(e.anim * 2) % 2;
   const cfg = e.cfg || BOSSES.sanguine;
   if (e.phase === 1 && e.hp < e.maxHp * 0.5) { e.phase = 2; banner(cfg.rage[0], cfg.rage[1], 2.2, 'red'); }
+  if (E.open && !E.finale && e.hp < e.maxHp * FINALE_AT) { startFinale(e); return; }
+  if (E.open && e.t < dt * 1.5) { // a lane on the ground warns of what's coming
+    if (e.state === 'volley') teleLane(V3(e.pos.x, 0, e.pos.z), V3(player.pos.x, 0, player.pos.z), cfg.bats ? 3.2 : 1.0, 0.9);
+    if (e.state === 'lance') teleLane(V3(e.pos.x, 0, e.pos.z), V3(player.pos.x, 0, player.pos.z), 1.6, 1.7, 0xff0030);
+    if (e.state === 'summon') for (const pt of cfg.pts) teleRing(V3(pt[0], 0, pt[1]), 1.2, 1.2, null, 0xa040ff);
+  }
   const alive = enemies.filter(x => !x.dead && x !== e).length;
   switch (e.state) {
     case 'appear': e.opacity = Math.min(1, e.t / 0.6); if (e.t > 0.7) { e.state = 'choose'; e.t = 0; } break;
@@ -1879,7 +1889,7 @@ function retryEncounter() {
   clearCombat();
   G.hearts = G.maxHearts; G.will = G.maxWill; drawHearts();
   const k = E.key; resetAnchor(k);
-  if (E.open && E.startPos) player.pos.copy(E.startPos);
+  if (E.startPos) player.pos.copy(E.startPos);
   const p = V3(), q = new THREE.Quaternion(); exploreCamTarget(p, q); camera.position.copy(p); camera.quaternion.copy(q);
   E = null; startEncounter(k);
 }
@@ -1904,7 +1914,9 @@ function clearCombat() {
 // Fights happen where you stand: you keep moving Cole in the street, tap enemies to shoot, swipe to dodge,
 // hug cover to duck ground fire, and raise the shield bubble to block and parry. The first-person rail fights
 // stay as set pieces (the two bosses for now), and the ring menu can switch every fight back to rail style.
-const RAIL_SET = new Set(['C', 'D']);
+// Rail set pieces: the bosses start as open arena fights, then pin Cole behind cover for a first-person final stand.
+const RAIL_SET = new Set([]);
+const FINALE_AT = 0.4; // boss health fraction where the final stand begins
 let fightStyle = (() => { try { return localStorage.getItem('burnt-out.fightStyle') || 'open'; } catch (e) { return 'open'; } })();
 function setFightStyle(s) { fightStyle = s; try { localStorage.setItem('burnt-out.fightStyle', s); } catch (e) { } }
 function isOpenFight(key) { return fightStyle === 'open' && !RAIL_SET.has(key); }
@@ -1915,18 +1927,37 @@ function openArena(def) {
   const pts = [[player.pos.x, player.pos.z]];
   for (const st of def.stages) {
     for (const c of st.covers) pts.push([c.p[0], c.p[1]]);
-    for (const w of st.waves) if (Array.isArray(w)) for (const s of w) if (s[0] !== 'vampire' && s[0] !== 'boss') pts.push([s[1], s[2]]);
+    for (const w of st.waves) if (Array.isArray(w)) for (const s of w) if (Array.isArray(s) && s[0] !== 'vampire') pts.push([s[1], s[2]]);
+    if (def.boss) for (const pp of st.perches) pts.push([pp[0], pp[2]]);
   }
   if (def.anchor) { const a = ANCHORS[def.anchor]; pts.push([a.pos.x, a.pos.z]); }
   const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
   return { x0: Math.min(...xs) - 4, x1: Math.max(...xs) + 4, z0: Math.min(...zs) - 4, z1: Math.max(...zs) + 4 };
+}
+// the boss pins Cole down: switch to the first-person rail fight for the last stretch
+function startFinale(boss) {
+  E.finale = true; clearTeles();
+  for (const t of tracers) scene.remove(t.l); tracers.length = 0;
+  for (const b of bolts.slice()) destroyBolt(b, true);
+  for (const x of enemies) if (!x.dead && x !== boss) killEnemy(x, false);
+  E.open = false; E.stageI = 0; E.waveI = 0; E.pending = []; E.inCover = false; E.ducked = false; E.dodge = null; E.ifr = 0;
+  const st = E.def.stages[0], cvr = st.covers.find(c => c.start) || st.covers[0];
+  E.coverI = st.covers.indexOf(cvr); E.eye = E.popY; E.yaw = 0; E.pitch = 0; E.ammo = maxAmmo(); drawAmmo();
+  shieldBubble.visible = false; coverMark.visible = false; player.mesh.visible = false;
+  stick.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none';
+  document.body.classList.remove('open'); setFov(true);
+  boss.state = 'vanish'; boss.t = 0; boss.phase = 2;
+  sfx.ambush(); banner('FINAL STAND', 'Pinned down — hold your cover', 2.2, 'red');
+  G.mode = 'transition';
+  const p = V3(), q = new THREE.Quaternion(); coverPose(cvr, E.popY, p, q);
+  animateCam(p, q, 1.3, () => { G.mode = 'encounter'; updateCoverButtons(); hint('Hold COVER to duck and reload. Drag to look. Parry the lance with SHIELD.', 4); });
 }
 function startOpenEncounter(key) {
   const def = ENC[key], waves = [], perches = [];
   for (const st of def.stages) { for (const w of st.waves) if (w !== 'anchor') waves.push(w); perches.push(...st.perches); }
   if (def.anchor) waves.push('anchor');
   E = newEncounterState(key, def);
-  Object.assign(E, { open: true, os: { covers: [], perches, waves }, arena: openArena(def), startPos: player.pos.clone(), sealed: !!SEALS[key],
+  Object.assign(E, { open: true, os: { covers: [], perches, waves }, arena: openArena(def), startPos: player.pos.clone(), sealed: !!SEALS[key] || !!def.boss,
     dodge: null, dodgeCD: 0, inCover: false, coverT: 0, ifr: 0, aimT: 0, leaveT: 0, coverTipped: false });
   $('stick').style.display = 'none'; stick.id = null; stick.x = stick.y = 0;
   $('area').classList.remove('show'); $('btnAct').style.display = 'none'; $('btnBurn').style.display = 'none';
@@ -1936,6 +1967,7 @@ function startOpenEncounter(key) {
   setFov('open');
   // swing the camera to look down the fight (where the rail version would have pointed you)
   const c0 = def.stages[0].covers.find(c => c.start) || def.stages[0].covers[0];
+  if (def.boss) { player.pos.set(c0.p[0], 0, c0.p[1] - (c0.l[1] < c0.p[1] ? 3 : -3)); E.startPos = player.pos.clone(); E.arena = openArena(def); } // step out into the arena
   const dx = c0.l[0] - player.pos.x, dz = c0.l[1] - player.pos.z;
   if (dx * dx + dz * dz > 4) { camYaw = Math.atan2(-dx, -dz); while (camYaw - camYawS > Math.PI) camYaw -= Math.PI * 2; while (camYaw - camYawS < -Math.PI) camYaw += Math.PI * 2; }
   // the zone sigil would read like an attack marker under your feet
@@ -2134,8 +2166,10 @@ function openPlayer(dt) {
   // camera follows, pulled back for a wider view
   const sy = Math.sin(camYawS), cy = Math.cos(camYawS);
   // look well ahead so Cole sits low on screen and you see what's coming down the street
-  const look = V3(player.pos.x - sy * OPEN_OFF.ahead, 0.6, player.pos.z - cy * OPEN_OFF.ahead);
-  const cp = V3(player.pos.x + sy * OPEN_OFF.d, OPEN_OFF.y, player.pos.z + cy * OPEN_OFF.d);
+  // boss arenas pull back further so the boss on the church or the barge stays in view
+  const far = E.def.boss ? 1 : 0, ahead = OPEN_OFF.ahead + far * 4, cd = OPEN_OFF.d + far * 6, cy0 = OPEN_OFF.y + far * 6;
+  const look = V3(player.pos.x - sy * ahead, 0.6 + far * 2, player.pos.z - cy * ahead);
+  const cp = V3(player.pos.x + sy * cd, cy0, player.pos.z + cy * cd);
   camera.position.lerp(cp, Math.min(1, dt * 7));
   const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(camera.position, look, V3(0, 1, 0)));
   camera.quaternion.slerp(q, Math.min(1, dt * 8));

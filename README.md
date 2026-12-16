@@ -66,9 +66,12 @@ round to look down the fight.
   Warehouse 9) hold you in until they're done.
 - Cole shows as a cyan outline when a car or wall stands between him and the camera.
 
-## Rail fights (set pieces)
-The first-person, behind-cover style is kept as a set piece: Mother Sanguine and Count Vesper are fought that way.
-The ring menu has **FIGHTS: OPEN / RAIL** to switch every other fight back to rail style if you prefer it.
+## Boss fights: open arena, then a final stand
+Mother Sanguine and Count Vesper start as open arena fights: Cole steps into the plaza or onto the pier, the camera pulls
+back to keep the boss in view, and ground lanes warn of each volley and lance (purple circles mark where she or he summons).
+Boss arenas are sealed. At 40% health the boss pins Cole down and the fight switches to the first-person rail style for a
+**FINAL STAND** behind cover, which is where the rail shooter lives on as a set piece.
+The ring menu has **FIGHTS: OPEN / RAIL** to play every fight in rail style if you prefer it.
 
 ## Rail fight controls (touch)
 - **Tap** an enemy to shoot (6 rounds; headshots deal double).
