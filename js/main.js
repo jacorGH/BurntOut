@@ -408,7 +408,7 @@ const ENC = {
   ] },
   // Hauntings: optional. Fight them or walk on by.
   H1: { name: 'A HAUNTING', small: true, stages: [
-    { covers: [{ p: [-38.5, 40.2], l: [-38.5, 64], start: 1 }],
+    { covers: [{ p: [-39.2, 40.2], l: [-39.2, 64], start: 1 }],
       perches: [[-39.6, 4.6, 52], [-37.4, 4.6, 56], [-38.5, 0, 60]],
       waves: [
         [['zombie', -38.5, 60, 0.3], ['zombie', -38, 61.5, 1.4], ['zombie', -39, 59, 2.5], ['ghoul', -50, 60, 3]],
@@ -759,8 +759,24 @@ function blocked(x, z, r, ignoreGate) {
   }
   return x < -138 || x > 138 || z < -235 || z > 90;
 }
+// if something ended up overlapping a box, nudge it out the shortest way instead of letting it walk through
+function pushOut(pos, r, ignoreGate) {
+  for (let it = 0; it < 4; it++) {
+    let hit = null;
+    for (const c of W.colliders) {
+      if (c.off || (c.gate && ignoreGate)) continue;
+      if (c === W.props.hedge.col && G.hedgeBurned) continue;
+      if (pos.x + r > c.x0 && pos.x - r < c.x1 && pos.z + r > c.z0 && pos.z - r < c.z1) { hit = c; break; }
+    }
+    if (!hit) return true;
+    const o = [[hit.x0 - r - pos.x, 0], [hit.x1 + r - pos.x, 0], [0, hit.z0 - r - pos.z], [0, hit.z1 + r - pos.z]];
+    o.sort((a, b) => Math.abs(a[0] + a[1]) - Math.abs(b[0] + b[1]));
+    pos.x += o[0][0] + Math.sign(o[0][0]) * 0.01; pos.z += o[0][1] + Math.sign(o[0][1]) * 0.01;
+  }
+  return false;
+}
 function moveCircle(pos, dx, dz, r, ignoreGate) {
-  if (blocked(pos.x, pos.z, r, ignoreGate)) { pos.x += dx; pos.z += dz; return; } // already overlapping: let it escape
+  if (blocked(pos.x, pos.z, r, ignoreGate)) { if (!pushOut(pos, r, ignoreGate)) { pos.x += dx; pos.z += dz; } return; }
   if (!blocked(pos.x + dx, pos.z, r, ignoreGate)) pos.x += dx;
   if (!blocked(pos.x, pos.z + dz, r, ignoreGate)) pos.z += dz;
 }
@@ -1076,9 +1092,9 @@ function startEncounter(key) {
   E.coverI = st.covers.indexOf(cvr);
   const p = V3(), q = new THREE.Quaternion(); coverPose(cvr, E.popY, p, q);
   animateCam(p, q, 1.4, () => { G.mode = 'encounter'; startWave(0); updateCoverButtons(); });
-  drawAmmo();
+  drawAmmo(); drawBurn();
 }
-function stage() { return E.open ? E.os : E.def.stages[E.stageI]; }
+function stage() { return E.os || E.def.stages[E.stageI]; }
 function cover() { return stage().covers[E.coverI]; }
 function coverPos() { // current ground position of the player (handles shifting)
   if (E.open) return V3(player.pos.x, 0, player.pos.z);
@@ -1173,6 +1189,7 @@ function shoot(x, y) {
   flashLight.position.copy(camera.position).add(V3(0, -0.2, 0)); flashLight.intensity = 25;
   hud.reticle.style.left = x + 'px'; hud.reticle.style.top = y + 'px'; hud.reticle.className = ''; void hud.reticle.offsetWidth; hud.reticle.className = 'show';
   let h = pickAt(x, y);
+  if (h && h.object.userData.barrel && h.object.userData.barrel.alive) { blowBarrel(h.object.userData.barrel); return; }
   if (!isTarget(h)) { // gentle aim assist for thumbs
     let best = null, bd = 1e9;
     for (let i = 0; i < 12; i++) {
@@ -1402,7 +1419,8 @@ function stepToward(e, target, speed, dt) {
 }
 function damageEnemy(e, kind, fy, point) {
   if (e.dead) return;
-  if (e.type === 'wraith' && kind === 'bullet' && !knows('restless')) {
+  const fireRound = kind === 'bullet' && E && E.burnT > 0;
+  if (e.type === 'wraith' && kind === 'bullet' && !knows('restless') && !fireRound) {
     burst(point, 0x80ffe0, 6, 2, 1, 0, 0.4); floatText(point, 'IMMUNE — USE MAGIC', 'warn'); sfx.ricochet(); return;
   }
   if (e.type === 'vampire' && e.opacity < 0.5) return;
@@ -1423,12 +1441,13 @@ function damageEnemy(e, kind, fy, point) {
   else if (kind === 'mirror') dmg = e.type === 'boss' ? 2 : 3;
   else if (kind === 'thorns') dmg = 2;
   else if (kind === 'lance') dmg = knows(bossLore(e)) ? 18 : 12;
+  if (fireRound) { dmg *= e.type === 'vampire' || e.type === 'wraith' ? 2.2 : 1.6; burst(point, 0xff8a30, 10, 3, 2, 3, 0.5); }
   if (e.type === 'ghoul' && knows('ghoulguide')) dmg *= 1.5;
   if (e.type === 'vampire' && knows('redletter')) dmg *= 1.5;
   if (e.type === 'drowned' && knows('manifest')) dmg *= 1.5;
   dmg *= 1 + RPG.TIERS[RPG.tierOf(G, e.type)].bonus;
   e.hp -= dmg; e.flash = 0.12;
-  if (E) { E.combo++; if (head) E.heads++; }
+  if (E) { E.combo++; if (head) E.heads++; burnGain(head ? 5 : 3); }
   if (head) { sfx.head(); floatText(point, 'HEADSHOT', 'head'); } else sfx.hit();
   burst(point, e.type === 'zombie' ? 0x3a5a20 : e.type === 'wraith' ? 0x80ffe0 : 0x8a1020, head ? 16 : 9, 3, 2, 9, 0.6);
   fx(kind === 'fire' ? 'fire' : e.type === 'wraith' ? 'mist' : e.type === 'drowned' ? 'brine' : 'blood', point, kind === 'fire' ? 1.8 : head ? 1.0 : 0.75, kind === 'fire' ? 0.45 : 0.3);
@@ -1442,7 +1461,7 @@ function killEnemy(e, head) {
   { const p = e.mesh.position.clone().setY(e.pos.y + (e.type === 'boss' ? 1.6 : 0.9)), big = e.type === 'boss' ? 2.6 : 1.5;
     if (e.type === 'wraith') fx('mist', p, big * 1.2, 0.6); else if (e.type === 'drowned') fx('brine', p.setY(e.pos.y + 0.5), big, 0.5);
     else { fx('ash', p.setY(e.pos.y + 0.5), big, 0.6); if (e.type === 'vampire' || e.type === 'boss') fx('mist', p.clone().setY(e.pos.y + 1.4), big * 1.3, 0.7); } }
-  if (E) { E.kills++; E.lastKillT = G.t; }
+  if (E) { E.kills++; E.lastKillT = G.t; burnGain(8); }
   G.kills[e.type] = (G.kills[e.type] || 0) + 1;
   const tier = RPG.tierOf(G, e.type), before = RPG.TIERS[tier].kills === G.kills[e.type] && tier > 0;
   if (before && e.type !== 'boss') floatText(e.mesh.position.clone().setY(e.pos.y + 2.6), RPG.BESTIARY[e.type].name.toUpperCase() + ' ' + RPG.TIERS[tier].name.toUpperCase(), 'warn');
@@ -1685,7 +1704,7 @@ function fireBolt(owner, from, opts = {}) {
 }
 function shieldBolt(b) {
   if (G.t - E.shieldT < parryWindow(b.lance, b.owner)) { // parry!
-    b.reflected = true; b.vel.multiplyScalar(-2.2); b.s.material.color.setHex(0x60e8ff); E.parries++;
+    b.reflected = true; b.vel.multiplyScalar(-2.2); b.s.material.color.setHex(0x60e8ff); E.parries++; burnGain(20);
     sfx.parry(); shieldFlash(true); bubbleFlash(true); fx('shield', b.pos, 1.5, 0.35, true); banner('PARRY!', '', 0.7, 'cyan'); G.will = Math.min(G.maxWill, G.will + 10);
     if (rk('bloodprice')) { G.hearts = Math.min(G.maxHearts, G.hearts + 1); drawHearts(); }
   } else if (rk('mirror') && !b.lance) { sfx.block(); shieldFlash(); bubbleFlash(); G.will = Math.max(0, G.will - 8); b.reflected = true; b.mirror = true; b.vel.multiplyScalar(-1.6); b.s.material.color.setHex(0x90c0ff); }
@@ -1806,8 +1825,8 @@ function updateBoss(e, dt) {
   const m = e.mesh; let frame = Math.floor(e.anim * 2) % 2;
   const cfg = e.cfg || BOSSES.sanguine;
   if (e.phase === 1 && e.hp < e.maxHp * 0.5) { e.phase = 2; banner(cfg.rage[0], cfg.rage[1], 2.2, 'red'); }
-  if (E.open && !E.finale && e.hp < e.maxHp * FINALE_AT) { startFinale(e); return; }
-  if (E.open && e.t < dt * 1.5) { // a lane on the ground warns of what's coming
+  if ((E.open || E.fp) && !E.finale && e.hp < e.maxHp * FINALE_AT) { startFinale(e); return; }
+  if ((E.open || E.fp) && e.t < dt * 1.5) { // a lane on the ground warns of what's coming
     if (e.state === 'volley') teleLane(V3(e.pos.x, 0, e.pos.z), V3(player.pos.x, 0, player.pos.z), cfg.bats ? 3.2 : 1.0, 0.9);
     if (e.state === 'lance') teleLane(V3(e.pos.x, 0, e.pos.z), V3(player.pos.x, 0, player.pos.z), 1.6, 1.7, 0xff0030);
     if (e.state === 'summon') for (const pt of cfg.pts) teleRing(V3(pt[0], 0, pt[1]), 1.2, 1.2, null, 0xa040ff);
@@ -1906,9 +1925,99 @@ function clearCombat() {
   $('bossBar').classList.remove('show'); $('danger').style.opacity = 0;
   hideThreats(); aims.clear(); document.body.classList.remove('slowmo');
   clearTeles(); for (const t of tracers.slice()) { scene.remove(t.l); } tracers.length = 0;
-  shieldBubble.visible = false; coverMark.visible = false; document.body.classList.remove('open');
+  shieldBubble.visible = false; coverMark.visible = false; document.body.classList.remove('open', 'fp', 'nearcover', 'burning');
+  resetBarrels(); if (E) { E.fp = null; E.burnT = 0; }
   if (E && E.zoneHidden) { const z = E.zoneHidden; z.sig.visible = z.pillar.visible = true; if (z.pillar.userData.wisp) z.pillar.userData.wisp.visible = true; E.zoneHidden = null; }
 }
+
+// ================================================================ COVER SNAP (third person -> first person)
+// Run into a crate, car or dumpster (or tap TAKE COVER beside one) and Cole snaps to it: the camera drops into the
+// first-person rail view over that cover (pop up, duck, reload, parry). Tap MOVE (or push WASD) to leave and the
+// camera lifts back to the street view.
+function coverBoxNear(p, reach = 0.8) {
+  let best = null, bd = reach;
+  for (const c of W.colliders) {
+    if (c.off || c.thin || !c.cover) continue; const h = c.h ?? 3; if (h < 0.9 || h > 2.4) continue;
+    const nx = clamp(p.x, c.x0, c.x1), nz = clamp(p.z, c.z0, c.z1), d = Math.hypot(p.x - nx, p.z - nz);
+    if (d < bd) { bd = d; best = { c, nx, nz, d }; }
+  }
+  return best;
+}
+function enterCover(hit) {
+  if (!E || !E.open || E.coverCD > 0 || G.mode !== 'encounter') return;
+  const f = V3(hit.nx - player.pos.x, 0, hit.nz - player.pos.z);
+  if (f.lengthSq() < 1e-4) f.set(Math.sin(player.heading), 0, Math.cos(player.heading));
+  f.normalize();
+  // snap to the face: square up to the box side you're touching
+  if (Math.abs(f.x) > Math.abs(f.z)) f.set(Math.sign(f.x), 0, 0); else f.set(0, 0, Math.sign(f.z));
+  const px = hit.nx - f.x * 1.15, pz = hit.nz - f.z * 1.15;
+  const cvr = { p: [f.x ? px : player.pos.x, f.z ? pz : player.pos.z], l: [0, 0] };
+  cvr.l = [cvr.p[0] + f.x * 20, cvr.p[1] + f.z * 20];
+  E.fp = { cvr, f, col: hit.c }; E.os.covers = [cvr]; E.coverI = 0;
+  E.open = false; E.inCover = false; E.dodge = null; E.shift = null; E.yaw = 0; E.pitch = 0; E.eye = E.popY;
+  player.pos.set(cvr.p[0], 0, cvr.p[1]); player.vel.set(0, 0, 0); player.mesh.visible = false;
+  shieldBubble.visible = false; coverMark.visible = false;
+  stick.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none';
+  for (const e of enemies) if (e.type === 'ghoul' && (e.state === 'crouch' || e.state === 'leap')) { e.state = 'approach'; e.jumpY = 0; }
+  document.body.classList.remove('open', 'nearcover'); document.body.classList.add('fp'); setFov(true);
+  sfx.step(); G.mode = 'transition';
+  const p = V3(), q = new THREE.Quaternion(); coverPose(cvr, E.popY, p, q);
+  animateCam(p, q, 0.42, () => { if (E) { G.mode = 'encounter'; updateCoverButtons(); if (!E.fpTipped) { E.fpTipped = true; hint('In cover: hold COVER to duck and reload, drag to look, tap MOVE to get back on your feet.', 4); } } });
+}
+function leaveCover() {
+  if (!E || !E.fp || G.mode !== 'encounter') return;
+  const f = E.fp.f; E.fp = null; E.open = true; E.ducked = false; E.coverCD = 0.7; E.coverT = 0;
+  camYaw = Math.atan2(-f.x, -f.z); while (camYaw - camYawS > Math.PI) camYaw -= Math.PI * 2; while (camYaw - camYawS < -Math.PI) camYaw += Math.PI * 2;
+  camYawS = camYaw; player.heading = Math.atan2(f.x, f.z);
+  player.mesh.visible = true; pushOut(player.pos, 0.35);
+  document.body.classList.remove('fp'); document.body.classList.add('open'); setFov('open');
+  ctl.cover = false; $('btnCover').classList.remove('down'); sfx.step();
+}
+tapBtn($('btnMove'), () => leaveCover());
+// the COVER button doubles as TAKE COVER in the street
+$('btnCover').addEventListener('pointerdown', () => { if (E && E.open && G.mode === 'encounter') { const h = coverBoxNear(player.pos, 1.1); if (h) enterCover(h); } });
+
+// ================================================================ BURN OUT (overdrive)
+// Hits, kills and parries fill the BURN OUT meter. When it's full, tap it: for a few seconds every bullet is a fire
+// round, the gun never needs reloading and the city's lamps flare. Named for the game.
+const BURN_MAX = 100, BURN_TIME = 7;
+function burnGain(n) { if (!E || E.burnT > 0) return; E.burn = Math.min(BURN_MAX, (E.burn || 0) + n); drawBurn(); }
+function drawBurn() {
+  const b = $('btnOver'); if (!b) return;
+  const k = E ? (E.burnT > 0 ? E.burnT / BURN_TIME : (E.burn || 0) / BURN_MAX) : 0;
+  b.style.setProperty('--k', (k * 360).toFixed(0) + 'deg');
+  b.classList.toggle('ready', !!E && !(E.burnT > 0) && (E.burn || 0) >= BURN_MAX);
+  b.classList.toggle('live', !!E && E.burnT > 0);
+}
+function startBurnOut() {
+  if (!E || G.mode !== 'encounter' || E.burnT > 0 || (E.burn || 0) < BURN_MAX) return;
+  E.burn = 0; E.burnT = BURN_TIME; E.ammo = maxAmmo(); E.reloadT = 0; drawAmmo();
+  sfx.flare(); sfx.boom(); banner('BURN OUT', 'Fire rounds · no reloads', 1.4, 'gold');
+  document.body.classList.add('burning'); drawBurn();
+  for (const e of enemies) if (!e.dead && e.type !== 'boss' && e.pos.distanceTo(coverPos()) < 5) { e.knock = e.pos.clone().sub(coverPos()).setY(0).normalize().multiplyScalar(4); e.stun = 0.8; e.state = 'stun'; }
+}
+function updateBurnOut(dt) {
+  if (!(E.burnT > 0)) return;
+  E.burnT -= dt; G.will = Math.min(G.maxWill, G.will + dt * 12);
+  if (E.ammo < maxAmmo()) { E.ammo = maxAmmo(); drawAmmo(); }
+  if (E.burnT <= 0) { E.burnT = 0; document.body.classList.remove('burning'); }
+  drawBurn();
+}
+tapBtn($('btnOver'), () => startBurnOut());
+
+// ================================================================ EXPLOSIVE BARRELS
+// Shoot an oil barrel and it goes up: everything nearby burns, Cole included if he's standing next to it.
+function blowBarrel(rec) {
+  if (!rec.alive) return;
+  rec.alive = false; rec.mesh.visible = false; rec.col.off = true;
+  if (rec.fire) rec.fire.visible = false;
+  const p = rec.pos.clone().setY(0.8); explode(p);
+  fx('fire', p.clone().setY(1.6), 4.4, 0.7, true);
+  const d = Math.hypot(player.pos.x - p.x, player.pos.z - p.z);
+  if (E && (E.open || E.fp) && d < 2.4 && !E.shieldOn) hurtPlayer(1);
+  burnGain(6);
+}
+function resetBarrels() { for (const r of W.barrels || []) { r.alive = true; r.mesh.visible = true; r.col.off = false; if (r.fire) r.fire.visible = true; } }
 
 // ================================================================ OPEN COMBAT
 // Fights happen where you stand: you keep moving Cole in the street, tap enemies to shoot, swipe to dodge,
@@ -1936,7 +2045,7 @@ function openArena(def) {
 }
 // the boss pins Cole down: switch to the first-person rail fight for the last stretch
 function startFinale(boss) {
-  E.finale = true; clearTeles();
+  E.finale = true; clearTeles(); E.fp = null; E.os = null; document.body.classList.remove('fp', 'nearcover');
   for (const t of tracers) scene.remove(t.l); tracers.length = 0;
   for (const b of bolts.slice()) destroyBolt(b, true);
   for (const x of enemies) if (!x.dead && x !== boss) killEnemy(x, false);
@@ -1958,7 +2067,8 @@ function startOpenEncounter(key) {
   if (def.anchor) waves.push('anchor');
   E = newEncounterState(key, def);
   Object.assign(E, { open: true, os: { covers: [], perches, waves }, arena: openArena(def), startPos: player.pos.clone(), sealed: !!SEALS[key] || !!def.boss,
-    dodge: null, dodgeCD: 0, inCover: false, coverT: 0, ifr: 0, aimT: 0, leaveT: 0, coverTipped: false });
+    dodge: null, dodgeCD: 0, inCover: false, coverT: 0, ifr: 0, aimT: 0, leaveT: 0, coverTipped: false, coverCD: 0.4, burn: 0, burnT: 0, fp: null });
+  drawBurn();
   $('stick').style.display = 'none'; stick.id = null; stick.x = stick.y = 0;
   $('area').classList.remove('show'); $('btnAct').style.display = 'none'; $('btnBurn').style.display = 'none';
   sfx.ambush(); music(true);
@@ -2060,6 +2170,8 @@ function bulletBlock(a, b0) {
 function shootOpen(x, y) {
   if (E.reloadT > 0) return;
   if (E.ammo <= 0) { sfx.empty(); manualReload(); return; }
+  { const hb = pickAt(x, y); const br = hb && hb.object.userData.barrel; // tapped an oil barrel
+    if (br && br.alive && !openTarget(x, y, true)) { E.ammo--; drawAmmo(); sfx.shot(); faceToward(br.pos); const d = V3(br.pos.x - player.pos.x, 0, br.pos.z - player.pos.z).normalize(); tracer(muzzle(d), br.pos.clone().setY(0.7)); blowBarrel(br); return; } }
   const tg = openTarget(x, y);
   let aim = tg ? tg.point : groundAt(x, y, 1.1);
   if (!aim) return;
@@ -2149,12 +2261,16 @@ function openPlayer(dt) {
   // aiming turns him toward his target for a moment
   if (player.aimT > 0) { player.aimT -= dt; if (!E.dodge) player.heading = player.aimHeading; }
   { const nf = facingFromHeading(); if (nf !== player.facing) { player.facing = nf; player.turnT = 0.1; } }
-  // cover: stand still against something waist-high
-  const c = !player.moving && !E.shieldOn && !E.dodge ? nearCover(player.pos) : null;
-  E.coverT = c ? E.coverT + dt : 0;
-  E.inCover = E.coverT > 0.15; E.ducked = E.inCover;
-  if (E.inCover && !E.coverTipped) { E.coverTipped = true; hint('IN COVER — shots from the ground hit your cover. Rooftop shooters can still reach you.', 3.5); }
-  coverMark.visible = E.inCover; coverMark.position.set(player.pos.x, 2.55, player.pos.z);
+  // cover: run into something waist-high and Cole snaps to it (first person over the cover)
+  if (E.coverCD > 0) E.coverCD -= dt;
+  E.inCover = false; E.ducked = false; coverMark.visible = false;
+  const nc = !E.dodge ? coverBoxNear(player.pos, 1.1) : null;
+  if (!!nc !== E.nearC) { E.nearC = !!nc; document.body.classList.toggle('nearcover', !!nc); }
+  if (nc && L > 0.5 && !E.dodge && !E.shieldOn && E.coverCD <= 0) {
+    const into = V3(nc.nx - player.pos.x, 0, nc.nz - player.pos.z), il = into.length();
+    if (il < 0.6 && (V3(wx, 0, wz).normalize().dot(into.divideScalar(Math.max(il, 1e-3))) > 0.55 || il < 0.05)) E.coverT += dt; else E.coverT = 0;
+    if (E.coverT > 0.16) { E.coverT = 0; enterCover(nc); return; }
+  } else E.coverT = 0;
   // walk over a heart to pick it up
   for (const d of drops.slice()) if (Math.hypot(d.pos.x - player.pos.x, d.pos.z - player.pos.z) < 1.2) collectDrop(d);
   // arena: sealed fights hold you in; open ones let you walk away (the fight resets)
@@ -2213,8 +2329,13 @@ function updateThreats() {
   for (; n < arrows.length; n++) arrows[n].style.display = 'none';
 }
 function updateEncounter(dt) {
-  if (E.open) openPlayer(dt); else encounterCamera(dt);
+  if (E.open) openPlayer(dt);
+  else {
+    encounterCamera(dt); updateTeles(dt); updateTracers(dt);
+    if (E.fp && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD)) leaveCover();
+  }
   if (G.mode !== 'encounter' || !E) return; // walked out of the fight
+  updateBurnOut(dt);
   // shield & cover
   const wantShield = (ctl.shield || keys.ShiftLeft || keys.ShiftRight) && E.shieldBroken <= 0 && G.will > 0 && !E.rail;
   if (wantShield && !E.shieldOn) { E.shieldOn = true; E.shieldT = G.t; sfx.shieldUp(); }
@@ -2277,7 +2398,7 @@ function updateEncounter(dt) {
     E.tutT -= dt;
     if (E.tutT <= 0 && E.tutStep < 4) {
       const tips = E.open ? ['LEFT THUMB moves. TAP an enemy to shoot it — tap the head for a headshot.', 'FLICK on the right to DODGE. Red rings on the ground mean something is about to land there.',
-        'Stand still against a crate or car to take COVER: ground shots hit the cover, and you reload faster.', 'HOLD SHIELD for a bubble that blocks everything. Raise it just as a hit lands to PARRY it back.']
+        'RUN INTO a crate, car or dumpster to snap into COVER and aim over it in first person. Tap MOVE to get back up.', 'HOLD SHIELD for a bubble that blocks everything. Raise it just as a hit lands to PARRY it back.']
         : ['TAP to shoot. DRAG anywhere to look around. Red arrows point at enemies off-screen.', 'HOLD COVER to duck. Ducking reloads and stops thrown blood.',
         'HOLD SHIELD to block anything. Raise it just as a hit lands to PARRY it back.', 'FLARE: tap the button, then tap a target. Fire wrecks vampires and wraiths.'];
       hint(tips[E.tutStep], 4.5); E.tutStep++; E.tutT = 6;
@@ -2676,4 +2797,4 @@ function beginGame(resumed) {
   });
 }
 // for automated testing
-window.__game = { saveGame, readSave, shootOpen: (x, y) => shootOpen(x, y), dodge: (x, y) => dodge(x, y), openTarget: (x, y) => openTarget(x, y), screenOf: (p) => screenOf(p), castGale: () => castGale(), get fightStyle() { return fightStyle; }, setFightStyle, get camYaw() { return camYaw; }, startActTwo, doorTo, armBind, castBind, KIT,  openRing, closeRing, ringPick, retreat, pullStragglers, get paused() { return paused; }, RPG, rpgApi, gainXp, pageProps, endEncounter, pickAt, render: () => renderer.render(scene, camera), interact, retryEncounter, ANCHORS, hurtPlayer, G, player, startEncounter, enemies, ENC, step, camera, renderer, scene, get E() { return E; }, shoot, castFlare, armFlare, ctl, spawnEnemy, fireBolt, dropWard, W };
+window.__game = { saveGame, readSave, leaveCover: () => leaveCover(), enterCover: (h) => enterCover(h), coverBoxNear: (p, r) => coverBoxNear(p, r), startBurnOut: () => startBurnOut(), blowBarrel: (r) => blowBarrel(r), shootOpen: (x, y) => shootOpen(x, y), dodge: (x, y) => dodge(x, y), openTarget: (x, y) => openTarget(x, y), screenOf: (p) => screenOf(p), castGale: () => castGale(), get fightStyle() { return fightStyle; }, setFightStyle, get camYaw() { return camYaw; }, startActTwo, doorTo, armBind, castBind, KIT,  openRing, closeRing, ringPick, retreat, pullStragglers, get paused() { return paused; }, RPG, rpgApi, gainXp, pageProps, endEncounter, pickAt, render: () => renderer.render(scene, camera), interact, retryEncounter, ANCHORS, hurtPlayer, G, player, startEncounter, enemies, ENC, step, camera, renderer, scene, get E() { return E; }, shoot, castFlare, armFlare, ctl, spawnEnemy, fireBolt, dropWard, W };

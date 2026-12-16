@@ -48,22 +48,23 @@ the fight plays like a light-gun arcade game: pop up, shoot, duck, shield and ca
   It never saves mid-fight, so a fight you quit is waiting where you left it. The title screen offers CONTINUE or NEW GAME
   (tap NEW GAME twice to erase the save).
 
-## Open fights (the main way to fight)
-Most fights now happen right where you stand, in the same view you explore in. The camera pulls back a little and swings
-round to look down the fight.
+## Fights: street plus cover
+Fights happen in the street, in the same view you explore in, and cover drops you into first person.
 - **Left thumb** moves Cole. **Tap** an enemy to shoot it (tap near one and he locks on; tap empty ground to fire that way).
-  Walls stop bullets; low cover doesn't, so you can shoot over a crate you're hiding behind.
+  Walls stop bullets; low cover doesn't.
 - **Flick** on the right side of the screen to **dodge-roll**. You can't be hit mid-roll.
-- **Cover**: stand still against something waist-high (crates, cars, dumpsters). Ground shooters hit the cover instead of you,
-  and you reload faster. Vampires on rooftops can still shoot down at you.
-- **SHIELD** raises a bubble round Cole that blocks everything, and the parry timing works as before.
-- **Red rings** under an enemy mean a swipe is coming; a **red lane** means a vampire is about to throw; a ring where you
-  stand means a ghoul is about to pounce on that spot. Step out or dodge.
-- **FLARE** and **BIND**: tap the button, then tap a target (or a spot on the ground for FLARE). **GALE** blasts everything
-  away from Cole in a full circle.
-- Walk over dropped hearts to pick them up.
-- Walk well away from an open fight to leave it (it resets and waits for you). Sealed traps (Tanner's Yard, the Iron Bridge,
-  Warehouse 9) hold you in until they're done.
+- **Cover snap**: run into a crate, car or dumpster (or tap **TAKE COVER** when you're beside one) and Cole snaps to it.
+  The camera drops into the first-person view over that cover: pop up to shoot, hold **COVER** to duck and reload, drag to
+  look, parry with SHIELD. Tap **MOVE** (or press WASD) to get back on your feet and the camera lifts back to the street.
+- **SHIELD** in the street raises a bubble round Cole that blocks everything; the parry timing works as before.
+- **Red rings** under an enemy mean a swipe is coming; a **red lane** means a throw; a ring where you stand means a ghoul
+  is about to pounce there; **purple circles** mark a boss summoning.
+- **Oil barrels** explode when shot, burning everything nearby (Cole too, if he's standing next to one without his shield).
+  They're back after the fight.
+- **BURN OUT**: hits, kills and especially parries fill the ring at the bottom. When it glows, tap it: for 7 seconds every
+  bullet is a fire round (wraiths can be shot, vampires take double), the gun never needs reloading and Will refills.
+- Walk over dropped hearts to pick them up. Walk well away from an ordinary fight to leave it (it resets).
+  Sealed traps and boss arenas hold you in.
 - Cole shows as a cyan outline when a car or wall stands between him and the camera.
 
 ## Boss fights: open arena, then a final stand

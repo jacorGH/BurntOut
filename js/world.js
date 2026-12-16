@@ -477,10 +477,13 @@ export function buildWorld(scene, tiles, extra) {
   function barrel(x, z, fire) {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.0, 10), BF ? [lamb({ map: BF }), lamb({ color: 0x2a1a12 }), lamb({ color: 0x2a1a12 })] : lamb({ color: 0x5a3a28 })); m.position.set(x, 0.5, z);
     solidProp(m, x - 0.35, x + 0.35, z - 0.35, z + 0.35, 1.0, false);
+    const rec = { mesh: m, pos: new THREE.Vector3(x, 0.5, z), col: W.colliders[W.colliders.length - 1], fire: null, lamp: null, alive: true };
+    m.userData.barrel = rec; (W.barrels = W.barrels || []).push(rec);
     if (fire) {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: fireTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
       s.position.set(x, 1.3, z); s.scale.set(1.3, 1.8, 1); scene.add(s); W.anim.push({ t: 'fire', m: s, o: Math.random() * 9 });
       W.lamps.push(new THREE.Vector3(x, 1.6, z)); W.lamps[W.lamps.length - 1].fire = true;
+      rec.fire = s; rec.lamp = W.lamps[W.lamps.length - 1];
     }
   }
   const stripeTex = simpleTex(16, 4, (c) => { for (let x = 0; x < 16; x++) { c.fillStyle = ((x >> 1) % 2) ? '#d8d2c2' : '#d8601a'; c.fillRect(x, 0, 1, 4); } c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(0, 3, 16, 1); });
@@ -539,7 +542,7 @@ export function buildWorld(scene, tiles, extra) {
   }
   // ---- The Narrows (long alley west) -------------------------------------------
   dumpster(-39.35, 28, false); crates(-37.6, 37, 0.8, 1.2, 1.0); barrel(-37.5, 50.5, true);
-  dumpster(-38.5, 41.6, true); // haunting cover
+  dumpster(-39.2, 41.6, true); // haunting cover (pushed to the west wall so the alley stays open to Tanner's Yard)
   crates(-55, 60.8, 1.2, 0.9, 0.9); dumpster(-70, 59, true); barrel(-77, 61.3, false);
   // ---- Tanner's Yard (sealed) ---------------------------------------------------
   {
